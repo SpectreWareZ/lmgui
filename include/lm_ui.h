@@ -99,6 +99,7 @@ private:
     bool hiddenPosInit_ = false;
     bool hiddenArm_ = false;
     bool logoActive_ = false;
+    bool logoDragArmed_ = false;
     ImVec2 logoGrabOffset_{0.0f, 0.0f};
     ImVec2 logoPressPos_{0.0f, 0.0f};
     ImVec2 grabOffset_{0.0f, 0.0f};

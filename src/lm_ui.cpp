@@ -319,8 +319,12 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
     const Rect hideRect(ImVec2(hc.x - hideD * 0.5f, hc.y - hideD * 0.5f),
                         ImVec2(hc.x + hideD * 0.5f, hc.y + hideD * 0.5f));
     const ImGuiIO& io = ImGui::GetIO();
-    const bool hideHoverNow = io.MousePos.x >= hideRect.Min.x && io.MousePos.x <= hideRect.Max.x &&
-                              io.MousePos.y >= hideRect.Min.y && io.MousePos.y <= hideRect.Max.y;
+    // Generous hit target (44 px) around the visible 34 px icon.
+    const float hideHit = std::max(44.0f * s, hideD + 10.0f * s);
+    const Rect hideHitRect(ImVec2(hc.x - hideHit * 0.5f, hc.y - hideHit * 0.5f),
+                           ImVec2(hc.x + hideHit * 0.5f, hc.y + hideHit * 0.5f));
+    const bool hideHoverNow = io.MousePos.x >= hideHitRect.Min.x && io.MousePos.x <= hideHitRect.Max.x &&
+                              io.MousePos.y >= hideHitRect.Min.y && io.MousePos.y <= hideHitRect.Max.y;
     hideHover_ = approach(hideHover_, hideHoverNow ? 1.0f : 0.0f, 16.0f, dt);
     const float hs = 1.0f + 0.09f * hideHover_;
     dl->AddCircleFilled(hc, hideD * 0.5f * hs,
@@ -361,12 +365,14 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
         panelPos_.y = io.MousePos.y - grabOffset_.y;
     }
 
-    ImGui::SetCursorScreenPos(hideRect.Min);
-    ImGui::InvisibleButton("##lm_hide", ImVec2(hideRect.GetWidth(), hideRect.GetHeight()));
-    if (ImGui::IsItemClicked()) {
+    // Hide triggers on release (like a normal button) so the finger is up
+    // before the collapse starts and can't leak into the floating logo.
+    ImGui::SetCursorScreenPos(hideHitRect.Min);
+    if (ImGui::InvisibleButton("##lm_hide", ImVec2(hideHit, hideHit))) {
         hidden_ = true;
         hiddenArm_ = false;
         logoActive_ = false;
+        logoDragArmed_ = false;
         const float ld = 46.0f * s;
         // Same geometry as drawHiddenWidget, so the collapse target is where
         // the floating logo will actually sit (clamped inside the display).
@@ -379,6 +385,8 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
         hiddenPosInit_ = true;
         scrollDragging_ = false;
         sliderActive_ = false;
+        pressStart_ = ImVec2(-1.0f, -1.0f);
+        grabOffset_ = ImVec2(0.0f, 0.0f);
     }
 }
 
@@ -602,9 +610,9 @@ void Ui::drawHiddenWidget(float dt) {
     hiddenPos_.x = clampf(hiddenPos_.x, 0.0f, std::max(0.0f, W - totalW));
     hiddenPos_.y = clampf(hiddenPos_.y, 0.0f, std::max(0.0f, H - totalH));
 
-    const float lProg = clampf((hiddenAnim_ - 0.35f) / 0.65f, 0.0f, 1.0f);
-    const float logoScale = lerpf(0.35f, 1.0f, easeOutCubic(lProg));
-    const float logoAlpha = smooth01(0.0f, 0.55f, lProg);
+    const float lProg = smooth01(0.45f, 1.0f, hiddenAnim_);
+    const float logoScale = lerpf(0.45f, 1.0f, easeOutCubic(lProg));
+    const float logoAlpha = lProg;
 
     ImGui::SetNextWindowPos(hiddenPos_);
     ImGui::SetNextWindowSize(ImVec2(totalW, totalH));
@@ -655,41 +663,51 @@ void Ui::drawHiddenWidget(float dt) {
         ImGui::SetCursorScreenPos(hiddenPos_);
         ImGui::InvisibleButton("##lm_logo", ImVec2(totalW, totalH));
         if (!hiddenArm_) {
+            // The finger that pressed Hide must be lifted before the logo
+            // accepts a tap; otherwise a long press would instantly reopen.
             if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) hiddenArm_ = true;
             logoActive_ = false;
+            logoDragArmed_ = false;
         } else {
             if (ImGui::IsItemActivated()) {
                 logoActive_ = true;
+                logoDragArmed_ = false;
                 logoPressPos_ = io.MousePos;
                 logoGrabOffset_.x = io.MousePos.x - hiddenPos_.x;
                 logoGrabOffset_.y = io.MousePos.y - hiddenPos_.y;
             }
-            if (ImGui::IsItemActive()) {
-                hiddenPos_.x = io.MousePos.x - logoGrabOffset_.x;
-                hiddenPos_.y = io.MousePos.y - logoGrabOffset_.y;
+            if (logoActive_ && ImGui::IsItemActive()) {
+                const float dx = io.MousePos.x - logoPressPos_.x;
+                const float dy = io.MousePos.y - logoPressPos_.y;
+                // Dead zone so a normal tap with a little finger slide doesn't
+                // count as a drag (screen touch slop is ~25 px).
+                const float dragSlop = 24.0f * s;
+                if (!logoDragArmed_ && dx * dx + dy * dy > dragSlop * dragSlop) {
+                    logoDragArmed_ = true;
+                }
+                if (logoDragArmed_) {
+                    hiddenPos_.x = clampf(io.MousePos.x - logoGrabOffset_.x, 0.0f,
+                                          std::max(0.0f, W - totalW));
+                    hiddenPos_.y = clampf(io.MousePos.y - logoGrabOffset_.y, 0.0f,
+                                          std::max(0.0f, H - totalH));
+                }
             }
             if (ImGui::IsItemDeactivated()) {
-                if (logoActive_) {
-                    const float dx = io.MousePos.x - logoPressPos_.x;
-                    const float dy = io.MousePos.y - logoPressPos_.y;
-                    const float moved = std::sqrt(dx * dx + dy * dy);
-                    const Rect self(hiddenPos_, ImVec2(hiddenPos_.x + totalW, hiddenPos_.y + totalH));
-                    const bool inside = io.MousePos.x >= self.Min.x - 14.0f * s &&
-                                        io.MousePos.x <= self.Max.x + 14.0f * s &&
-                                        io.MousePos.y >= self.Min.y - 14.0f * s &&
-                                        io.MousePos.y <= self.Max.y + 14.0f * s;
-                    if (moved < 8.0f * s && inside) {
-                        hidden_ = false;
-                        hiddenArm_ = false;
-                        scrollDragging_ = false;
-                        sliderActive_ = false;
-                    }
+                if (logoActive_ && !logoDragArmed_) {
+                    hidden_ = false;
+                    hiddenArm_ = false;
+                    logoDragArmed_ = false;
+                    scrollDragging_ = false;
+                    sliderActive_ = false;
+                    pressStart_ = ImVec2(-1.0f, -1.0f);
                 }
                 logoActive_ = false;
+                logoDragArmed_ = false;
             }
         }
     } else {
         logoActive_ = false;
+        logoDragArmed_ = false;
     }
     (void)dt;
     applyVtxTransform(dl, vtxStart, c, logoScale, logoAlpha, ImVec2(0, 0));
@@ -757,24 +775,35 @@ void Ui::draw(float dt) {
         const ImVec2 pMax = ImVec2(panelPos_.x + panelSize_.x, panelPos_.y + panelSize_.y);
         const ImVec2 panelCenter((pMin.x + pMax.x) * 0.5f, (pMin.y + pMax.y) * 0.5f);
 
-        const float e = easeInOutCubic(hiddenAnim_);
+        const float showP = 1.0f - hiddenAnim_; // 1 = fully shown, 0 = floating logo
+        const float e = easeInOutCubic(showP);
         const float appearE = easeOutCubic(appear_);
-        const float panelScale = lerpf(1.0f, 0.16f, e) * lerpf(0.95f, 1.0f, appearE);
-        const float panelAlpha = (1.0f - smooth01(0.48f, 1.0f, hiddenAnim_)) * smooth01(0.0f, 0.4f, appear_);
+        const float panelScale = lerpf(0.12f, 1.0f, e) * lerpf(0.95f, 1.0f, appearE);
+        const float panelAlpha = smooth01(0.12f, 0.72f, showP) * smooth01(0.0f, 0.4f, appear_);
+        const float moveE = 1.0f - e;
         const float logoD = 46.0f * s;
         const ImVec2 logoCenter(hiddenPos_.x + logoD * 0.5f, hiddenPos_.y + logoD * 0.5f);
-        const ImVec2 shift((logoCenter.x - panelCenter.x) * e, (logoCenter.y - panelCenter.y) * e);
+        const ImVec2 shift((logoCenter.x - panelCenter.x) * moveE,
+                           (logoCenter.y - panelCenter.y) * moveE);
+
+        // Transform the panel bounds so the drop shadow shrinks with the panel
+        // instead of hanging around as a full-size blob while it collapses.
+        const ImVec2 tpMin(panelCenter.x + (pMin.x - panelCenter.x) * panelScale + shift.x,
+                           panelCenter.y + (pMin.y - panelCenter.y) * panelScale + shift.y);
+        const ImVec2 tpMax(panelCenter.x + (pMax.x - panelCenter.x) * panelScale + shift.x,
+                           panelCenter.y + (pMax.y - panelCenter.y) * panelScale + shift.y);
 
         ImDrawList* bg = ImGui::GetBackgroundDrawList();
         {
             const int sa = static_cast<int>(72.0f * panelAlpha);
             if (sa > 0) {
-                bg->AddRectFilled(ImVec2(pMin.x - 9.0f * s + shift.x, pMin.y - 6.0f * s + shift.y),
-                                  ImVec2(pMax.x + 9.0f * s + shift.x, pMax.y + 12.0f * s + shift.y),
-                                  IM_COL32(0, 0, 0, sa), 26.0f * s);
-                bg->AddRectFilled(ImVec2(pMin.x - 3.0f * s + shift.x, pMin.y - 1.0f * s + shift.y),
-                                  ImVec2(pMax.x + 3.0f * s + shift.x, pMax.y + 5.0f * s + shift.y),
-                                  IM_COL32(0, 0, 0, static_cast<int>(sa * 0.8f)), 21.0f * s);
+                const float shScale = std::max(0.2f, panelScale);
+                bg->AddRectFilled(ImVec2(tpMin.x - 9.0f * s * shScale, tpMin.y - 6.0f * s * shScale),
+                                  ImVec2(tpMax.x + 9.0f * s * shScale, tpMax.y + 12.0f * s * shScale),
+                                  IM_COL32(0, 0, 0, sa), 26.0f * s * shScale);
+                bg->AddRectFilled(ImVec2(tpMin.x - 3.0f * s * shScale, tpMin.y - 1.0f * s * shScale),
+                                  ImVec2(tpMax.x + 3.0f * s * shScale, tpMax.y + 5.0f * s * shScale),
+                                  IM_COL32(0, 0, 0, static_cast<int>(sa * 0.8f)), 21.0f * s * shScale);
             }
         }
 
@@ -826,16 +855,9 @@ void Ui::draw(float dt) {
         const float gapT = 12.0f * s;
         float y = pMin.y + pad;
 
-        // Non-interactive frames: park the pointer off-screen so widgets
-        // can't latch clicks while the panel is scaling in/out.
-        const ImVec2 savedMouse = io.MousePos;
-        const bool savedDown = io.MouseDown[0];
-        const float savedWheel = io.MouseWheel;
-        if (!panelInteractive) {
-            io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
-            io.MouseDown[0] = false;
-            io.MouseWheel = 0.0f;
-        }
+        // Non-interactive frames: ImGui's disabled flag blocks hover/click
+        // (and clears any active id) without mutating the IO state mid-frame.
+        ImGui::BeginDisabled(!panelInteractive);
 
         drawHeader(dl, ImVec2(innerX, y), innerW, headerH, dt);
         y += headerH + gapH;
@@ -854,7 +876,8 @@ void Ui::draw(float dt) {
             }
         }
         const float maxScroll = std::max(0.0f, contentH - viewH);
-        if (ImGui::IsMouseHoveringRect(ImVec2(pMin.x, contentTop), ImVec2(pMax.x, contentBottom))) {
+        if (panelInteractive &&
+            ImGui::IsMouseHoveringRect(ImVec2(pMin.x, contentTop), ImVec2(pMax.x, contentBottom))) {
             if (io.MouseWheel != 0.0f) {
                 scrollTarget_ = clampf(scrollTarget_ - io.MouseWheel * 52.0f * s, 0.0f, maxScroll);
             }
@@ -892,7 +915,7 @@ void Ui::draw(float dt) {
             pressStart_ = io.MousePos;
         }
         const bool canScroll = maxScroll > 0.5f;
-        if (canScroll && mouseDown && !sliderActive_ && pressStart_.x >= innerX &&
+        if (panelInteractive && canScroll && mouseDown && !sliderActive_ && pressStart_.x >= innerX &&
             pressStart_.x <= innerX + innerW && pressStart_.y >= contentTop &&
             pressStart_.y <= contentBottom) {
             if (scrollDragging_) {
@@ -914,26 +937,19 @@ void Ui::draw(float dt) {
             grabOffset_.x = panelSize_.x - io.MousePos.x;
             grabOffset_.y = panelSize_.y - io.MousePos.y;
         }
-        if (ImGui::IsItemActive()) {
+        if (ImGui::IsItemActive() && panelInteractive) {
             panelSize_.x = io.MousePos.x + grabOffset_.x;
             panelSize_.y = io.MousePos.y + grabOffset_.y;
         }
 
-        if (!panelInteractive) {
-            io.MousePos = savedMouse;
-            io.MouseDown[0] = savedDown;
-            io.MouseWheel = savedWheel;
-        }
+        ImGui::EndDisabled();
 
         dl->PopClipRect();
         applyVtxTransform(dl, vtxStart, panelCenter, panelScale, panelAlpha, shift);
         ImGui::End();
 
         // Touch rect from the transformed panel bounds
-        const ImVec2 tc(panelCenter.x + shift.x, panelCenter.y + shift.y);
-        const float thw = panelSize_.x * 0.5f * panelScale;
-        const float thh = panelSize_.y * 0.5f * panelScale;
-        addTouch(tc.x - thw, tc.y - thh, tc.x + thw, tc.y + thh);
+        addTouch(tpMin.x, tpMin.y, tpMax.x, tpMax.y);
     }
 
     if (logoPresence > 0.001f) {
