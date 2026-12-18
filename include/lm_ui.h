@@ -1,0 +1,112 @@
+#pragma once
+#include "lm_core.h"
+#include <imgui.h>
+#include <cstdint>
+#include <unordered_map>
+
+namespace lm {
+
+struct Rect {
+    ImVec2 Min;
+    ImVec2 Max;
+    Rect() : Min(0, 0), Max(0, 0) {}
+    Rect(const ImVec2& a, const ImVec2& b) : Min(a), Max(b) {}
+    float GetWidth() const { return Max.x - Min.x; }
+    float GetHeight() const { return Max.y - Min.y; }
+    ImVec2 GetCenter() const { return ImVec2((Min.x + Max.x) * 0.5f, (Min.y + Max.y) * 0.5f); }
+};
+
+struct Textures {
+    unsigned logo = 0;
+    unsigned header = 0;
+    unsigned card = 0;
+    unsigned notice = 0;
+    unsigned icons[4] = {0, 0, 0, 0};
+};
+
+class Ui {
+public:
+    Ui(PanelModel model, State state, ConfigSink& sink);
+
+    void draw(float dt);
+    void setTextures(const Textures& t) { tex_ = t; }
+    void setVisible(bool v);
+    bool visible() const { return visible_; }
+    void toggleVisible() { setVisible(!visible_); }
+    void requestScale(float s) { scale_ = s; }
+    float scale() const { return scale_; }
+
+    PanelModel& model() { return model_; }
+    State& state() { return state_; }
+
+    // Current touchable area in view pixels (panel, or floating logo when hidden).
+    bool touchRect(float* x1, float* y1, float* x2, float* y2) const {
+        if (!touchValid_) return false;
+        *x1 = touchX1_; *y1 = touchY1_; *x2 = touchX2_; *y2 = touchY2_;
+        return true;
+    }
+
+private:
+    void drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height, float dt);
+    void drawTabs(ImDrawList* dl, const ImVec2& pos, float width, float height, float dt);
+    void drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& tab,
+                   float scroll, float viewTop, float viewBottom, float dt);
+    void drawFooter(ImDrawList* dl, const ImVec2& pos, float width, float height);
+    void drawResizeGrip(ImDrawList* dl, const ImVec2& corner);
+    void drawHiddenWidget(float dt);
+
+    bool toggleWidget(const char* id, const Rect& r, float anim);
+    bool sliderWidget(const char* id, const Rect& r, int lo, int hi, int& value);
+    int  radioWidget(const char* id, const char* key, const Rect& r, const std::vector<std::string>& opts,
+                     int value, bool& changed, float dt);
+    void label(ImDrawList* dl, const ImVec2& pos, ImU32 col, const char* text, float size);
+    ImVec2 textSize(const char* text, float size);
+
+    PanelModel model_;
+    State state_;
+    ConfigSink& sink_;
+    Textures tex_;
+    bool visible_ = true;
+    float scale_ = 1.0f;
+    int activeTab_ = 0;
+    float scroll_ = 0.0f;
+    float scrollTarget_ = 0.0f;
+    float anim_ = 0.0f;
+    float fps_ = 0.0f;
+
+    ImVec2 panelPos_{0.0f, 0.0f};
+    ImVec2 panelSize_{0.0f, 0.0f};
+    bool layoutInit_ = false;
+    bool scrollDragging_ = false;
+    bool sliderActive_ = false;
+    ImVec2 pressStart_{-1.0f, -1.0f};
+    float scrollDragLastY_ = 0.0f;
+
+    float appear_ = 0.0f;         // 0 -> 1 fade-in when the overlay appears
+    float hideHover_ = 0.0f;      // hide button hover/press animation
+    float tabSlide_ = 0.0f;       // animated tab index for the sliding pill
+    bool  tabSlideInit_ = false;
+    ImVec2 hideBtnCenter_{0.0f, 0.0f};
+
+    std::unordered_map<std::string, float> toggleAnim_;
+    std::unordered_map<int, float> cardAnim_;
+    std::unordered_map<std::string, float> radioSlide_;
+
+    // hidden panel state: hidden_ is the target, hiddenAnim_ the eased blend
+    bool hidden_ = false;
+    float hiddenAnim_ = 0.0f;     // 0 = panel shown, 1 = floating logo
+    ImVec2 hiddenPos_{0.0f, 0.0f};
+    bool hiddenPosInit_ = false;
+    bool hiddenArm_ = false;
+    bool logoActive_ = false;
+    ImVec2 logoGrabOffset_{0.0f, 0.0f};
+    ImVec2 logoPressPos_{0.0f, 0.0f};
+    ImVec2 grabOffset_{0.0f, 0.0f};
+
+    bool touchValid_ = false;
+    float touchX1_ = 0.0f, touchY1_ = 0.0f, touchX2_ = 0.0f, touchY2_ = 0.0f;
+};
+
+bool loadFonts(float density);
+
+} // namespace lm

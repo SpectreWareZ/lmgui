@@ -1,0 +1,16 @@
+*.o
+*.so
+*.apk
+*.aab
+*.idsig
+*.jks
+*.keystore
+obj/
+dist/
+build/
+.gradle/
+local.properties
+app/build/
+ingame/obj/
+ingame/jclasses/
+ingame/jdex/

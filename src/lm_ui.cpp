@@ -1,0 +1,959 @@
+#include "lm_ui.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace lm {
+
+namespace {
+
+// Palette: deep slate glass, cool white text, ice-cyan accent used sparingly.
+constexpr ImU32 kColPanelBase    = IM_COL32(10, 12, 17, 250);
+constexpr ImU32 kColCard         = IM_COL32(18, 22, 30, 255);
+constexpr ImU32 kColCardHover    = IM_COL32(23, 28, 38, 255);
+constexpr ImU32 kColSegBg        = IM_COL32(12, 15, 22, 255);
+constexpr ImU32 kColText         = IM_COL32(244, 247, 252, 255);
+constexpr ImU32 kColAccentTxt    = IM_COL32(176, 192, 212, 255);
+constexpr ImU32 kColDim          = IM_COL32(126, 138, 156, 255);
+constexpr ImU32 kColFaint        = IM_COL32(94, 105, 122, 255);
+constexpr ImU32 kColIceSoft      = IM_COL32(206, 240, 255, 255);
+constexpr ImU32 kColTrackOff     = IM_COL32(38, 45, 58, 255);
+constexpr ImU32 kColHairline     = IM_COL32(255, 255, 255, 14);
+
+constexpr float kHideDur = 0.32f;
+constexpr float kShowDur = 0.38f;
+
+ImTextureID toTex(unsigned id) {
+    return static_cast<ImTextureID>(static_cast<uintptr_t>(id));
+}
+
+float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+float lerpf(float a, float b, float t) { return a + (b - a) * t; }
+
+ImU32 lerpColor(ImU32 a, ImU32 b, float t) {
+    t = clampf(t, 0.0f, 1.0f);
+    const int ar = (a >> 0) & 0xff, ag = (a >> 8) & 0xff, ab = (a >> 16) & 0xff, aa = (a >> 24) & 0xff;
+    const int br = (b >> 0) & 0xff, bg = (b >> 8) & 0xff, bb = (b >> 16) & 0xff, ba = (b >> 24) & 0xff;
+    const int r = static_cast<int>(ar + (br - ar) * t);
+    const int g = static_cast<int>(ag + (bg - ag) * t);
+    const int bl = static_cast<int>(ab + (bb - ab) * t);
+    const int al = static_cast<int>(aa + (ba - aa) * t);
+    return IM_COL32(r, g, bl, al);
+}
+
+float smooth01(float e0, float e1, float x) {
+    const float t = clampf((x - e0) / (e1 - e0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+float easeOutCubic(float t) {
+    t = clampf(t, 0.0f, 1.0f);
+    const float u = 1.0f - t;
+    return 1.0f - u * u * u;
+}
+
+float easeInOutCubic(float t) {
+    t = clampf(t, 0.0f, 1.0f);
+    return t < 0.5f ? 4.0f * t * t * t : 1.0f - std::pow(-2.0f * t + 2.0f, 3.0f) * 0.5f;
+}
+
+// Frame-rate independent exponential approach with a snap threshold.
+float approach(float& v, float target, float rate, float dt) {
+    const float k = 1.0f - std::exp(-rate * dt);
+    v += (target - v) * k;
+    if (std::fabs(target - v) < 0.0015f) v = target;
+    return v;
+}
+
+// Scale/fade every vertex added to the drawlist since vtxStart, around pivot.
+// Used to animate the whole panel (shrink toward the floating logo, fade in/out)
+// without touching any widget layout math.
+void applyVtxTransform(ImDrawList* dl, int vtxStart, const ImVec2& pivot, float scale,
+                       float alpha, const ImVec2& shift) {
+    if (!dl) return;
+    const int n = dl->VtxBuffer.Size;
+    const float a = clampf(alpha, 0.0f, 1.0f);
+    for (int i = vtxStart; i < n; ++i) {
+        ImDrawVert& v = dl->VtxBuffer[i];
+        v.pos.x = pivot.x + (v.pos.x - pivot.x) * scale + shift.x;
+        v.pos.y = pivot.y + (v.pos.y - pivot.y) * scale + shift.y;
+        const unsigned col = v.col;
+        const unsigned ca = (col >> 24) & 0xffu;
+        const unsigned na = static_cast<unsigned>(static_cast<float>(ca) * a) & 0xffu;
+        v.col = (col & 0x00ffffffu) | (na << 24);
+    }
+}
+
+} // namespace
+
+Ui::Ui(PanelModel model, State state, ConfigSink& sink)
+    : model_(std::move(model)), state_(std::move(state)), sink_(sink) {
+    applyModelDefaults(model_, state_);
+}
+
+void Ui::setVisible(bool v) {
+    if (v && !visible_) {
+        appear_ = 0.0f;
+        tabSlideInit_ = false;
+    }
+    visible_ = v;
+}
+
+bool loadFonts(float density) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.Fonts->Clear();
+    static const char* kPaths[] = {
+        "/system/fonts/Roboto-Regular.ttf",
+        "/system/fonts/Roboto-Medium.ttf",
+        "/system/fonts/NotoSans-Regular.ttf",
+        "/system/fonts/DroidSans.ttf",
+    };
+    const float size = std::max(15.0f, 15.0f * density * 0.5f);
+    for (const char* p : kPaths) {
+        if (FILE* f = fopen(p, "rb")) {
+            fclose(f);
+            if (io.Fonts->AddFontFromFileTTF(p, size)) {
+                io.Fonts->Build();
+                return true;
+            }
+        }
+    }
+    io.Fonts->AddFontDefault();
+    io.Fonts->Build();
+    return false;
+}
+
+void Ui::label(ImDrawList* dl, const ImVec2& pos, ImU32 col, const char* text, float size) {
+    dl->AddText(ImGui::GetFont(), size, pos, col, text);
+}
+
+ImVec2 Ui::textSize(const char* text, float size) {
+    return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+}
+
+bool Ui::toggleWidget(const char* id, const Rect& r, float anim) {
+    ImGui::PushID(id);
+    ImGui::SetCursorScreenPos(r.Min);
+    ImGui::InvisibleButton("##sw", ImVec2(r.GetWidth(), r.GetHeight()));
+    const bool clicked = ImGui::IsItemClicked();
+    const bool hovered = ImGui::IsItemHovered();
+    ImGui::PopID();
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float s = scale_;
+    const float h = 30.0f * s;
+    const float w = 54.0f * s;
+    const float x = r.Max.x - w;
+    const float y = r.Min.y + (r.GetHeight() - h) * 0.5f;
+    const float t = clampf(anim, 0.0f, 1.0f);
+    const float hov = hovered ? 1.0f : 0.0f;
+
+    const ImU32 track = lerpColor(IM_COL32(40, 47, 60, 255), IM_COL32(132, 220, 255, 255), t);
+    if (t > 0.01f) {
+        dl->AddRectFilled(ImVec2(x - 3.5f * s, y - 3.5f * s),
+                          ImVec2(x + w + 3.5f * s, y + h + 3.5f * s),
+                          IM_COL32(126, 224, 255, static_cast<int>(30.0f * t)), (h + 7.0f * s) * 0.5f);
+    }
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), track, h * 0.5f);
+    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h),
+                IM_COL32(255, 255, 255,
+                         static_cast<int>(lerpf(26.0f, 90.0f, t) + 26.0f * hov)),
+                h * 0.5f, 0, 1.0f);
+
+    const float kr = 12.0f * s;
+    const float kx = x + h * 0.5f + t * (w - h);
+    const float ky = y + h * 0.5f;
+    dl->AddCircleFilled(ImVec2(kx, ky + 1.5f * s), kr, IM_COL32(0, 0, 0, 70), 32);
+    const ImU32 knobCol = lerpColor(IM_COL32(198, 207, 221, 255), IM_COL32(11, 15, 22, 255), t);
+    dl->AddCircleFilled(ImVec2(kx, ky), kr, knobCol, 32);
+    return clicked;
+}
+
+bool Ui::sliderWidget(const char* id, const Rect& r, int lo, int hi, int& value) {
+    ImGui::PushID(id);
+    ImGui::SetCursorScreenPos(r.Min);
+    ImGui::InvisibleButton("##sl", ImVec2(r.GetWidth(), r.GetHeight()));
+    const bool active = ImGui::IsItemActive();
+    const bool hovered = ImGui::IsItemHovered();
+    if (active) sliderActive_ = true;
+    bool changed = false;
+    if (active && hi > lo) {
+        const float f = clampf((ImGui::GetIO().MousePos.x - r.Min.x) / r.GetWidth(), 0.0f, 1.0f);
+        const int nv = lo + static_cast<int>(std::lround(f * static_cast<float>(hi - lo)));
+        if (nv != value) { value = nv; changed = true; }
+    }
+    ImGui::PopID();
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float s = scale_;
+    const float frac = hi > lo ? static_cast<float>(value - lo) / static_cast<float>(hi - lo) : 0.0f;
+    const float cy = r.GetCenter().y;
+    const float trackH = 6.0f * s;
+    const ImVec2 tMin(r.Min.x, cy - trackH * 0.5f);
+    const ImVec2 tMax(r.Max.x, cy + trackH * 0.5f);
+    dl->AddRectFilled(tMin, tMax, kColTrackOff, trackH * 0.5f);
+    dl->AddRect(tMin, tMax, IM_COL32(255, 255, 255, 14), trackH * 0.5f, 0, 1.0f);
+
+    const float fillX = r.Min.x + r.GetWidth() * frac;
+    if (fillX > r.Min.x + 1.0f) {
+        dl->AddRectFilled(tMin, ImVec2(fillX, tMax.y), IM_COL32(126, 220, 255, 255), trackH * 0.5f);
+        dl->AddRectFilled(ImVec2(r.Min.x, cy - 1.6f * s), ImVec2(fillX - 2.0f * s, cy - 0.6f * s),
+                          IM_COL32(230, 248, 255, 190), 0.5f * s);
+    }
+    const float kr = (active || hovered ? 11.0f : 9.0f) * s;
+    const ImVec2 knob(fillX, cy);
+    if (active || hovered) {
+        dl->AddCircleFilled(knob, kr + 8.0f * s, IM_COL32(126, 224, 255, 34), 40);
+    }
+    dl->AddCircleFilled(ImVec2(knob.x, knob.y + 1.5f * s), kr, IM_COL32(0, 0, 0, 80), 40);
+    dl->AddCircleFilled(knob, kr, IM_COL32(244, 249, 255, 255), 40);
+    dl->AddCircleFilled(knob, kr * 0.36f, IM_COL32(20, 70, 100, 255), 24);
+    return changed;
+}
+
+int Ui::radioWidget(const char* id, const char* key, const Rect& r,
+                    const std::vector<std::string>& opts, int value, bool& changed, float dt) {
+    changed = false;
+    if (opts.empty()) return value;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float s = scale_;
+    const float rad = 11.0f * s;
+    dl->AddRectFilled(r.Min, r.Max, IM_COL32(10, 13, 19, 255), rad);
+    dl->AddRect(r.Min, r.Max, IM_COL32(255, 255, 255, 18), rad, 0, 1.0f);
+
+    const float inset = 3.0f * s;
+    const int n = static_cast<int>(opts.size());
+    const float cellW = (r.GetWidth() - inset * 2.0f) / static_cast<float>(n);
+    const float cellH = r.GetHeight() - inset * 2.0f;
+    const float fs = 12.5f * s;
+
+    std::string slideKey = key ? key : id;
+    auto itSlide = radioSlide_.find(slideKey);
+    if (itSlide == radioSlide_.end()) {
+        itSlide = radioSlide_.emplace(slideKey, static_cast<float>(value)).first;
+    }
+    float& slide = itSlide->second;
+    slide = approach(slide, static_cast<float>(value), 18.0f, dt);
+
+    {
+        const float hx = r.Min.x + inset + slide * cellW;
+        const Rect hi(ImVec2(hx, r.Min.y + inset), ImVec2(hx + cellW, r.Min.y + inset + cellH));
+        dl->AddRectFilled(hi.Min, hi.Max, IM_COL32(232, 244, 255, 255), 8.0f * s);
+        dl->AddRect(hi.Min, hi.Max, IM_COL32(255, 255, 255, 160), 8.0f * s, 0, 1.0f);
+    }
+
+    int out = value;
+    for (int i = 0; i < n; ++i) {
+        ImGui::PushID(id);
+        ImGui::PushID(i);
+        const Rect rr(ImVec2(r.Min.x + inset + i * cellW, r.Min.y + inset),
+                      ImVec2(r.Min.x + inset + (i + 1) * cellW, r.Min.y + inset + cellH));
+        ImGui::SetCursorScreenPos(rr.Min);
+        ImGui::InvisibleButton("##rb", ImVec2(rr.GetWidth(), rr.GetHeight()));
+        const bool hovered = ImGui::IsItemHovered();
+        if (ImGui::IsItemClicked() && out != i) { out = i; changed = true; }
+        const float prox = clampf(1.0f - std::fabs(slide - static_cast<float>(i)), 0.0f, 1.0f);
+        const ImU32 txt = lerpColor(hovered ? kColAccentTxt : kColDim, IM_COL32(10, 16, 24, 255), prox);
+        const ImVec2 ts = textSize(opts[i].c_str(), fs);
+        label(dl, ImVec2(rr.GetCenter().x - ts.x * 0.5f, rr.GetCenter().y - ts.y * 0.5f),
+              txt, opts[i].c_str(), fs);
+        ImGui::PopID();
+        ImGui::PopID();
+    }
+    return out;
+}
+
+void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height, float dt) {
+    const float s = scale_;
+    const Rect r(pos, ImVec2(pos.x + width, pos.y + height));
+    const float rad = 16.0f * s;
+    dl->AddRectFilled(r.Min, r.Max, IM_COL32(19, 24, 34, 255), rad);
+    dl->AddRectFilledMultiColor(ImVec2(r.Min.x + rad * 0.5f, r.Min.y + 1.0f),
+                                ImVec2(r.Max.x - rad * 0.5f, r.Min.y + height * 0.62f),
+                                IM_COL32(52, 68, 94, 130), IM_COL32(52, 68, 94, 130),
+                                IM_COL32(19, 24, 34, 0), IM_COL32(19, 24, 34, 0));
+    if (tex_.header) {
+        dl->AddImageRounded(toTex(tex_.header), r.Min, r.Max, ImVec2(0, 0), ImVec2(1, 1),
+                            IM_COL32(255, 255, 255, 70), rad);
+    }
+    dl->AddRect(r.Min, r.Max, IM_COL32(255, 255, 255, 30), rad, 0, 1.0f);
+
+    const float pad = 14.0f * s;
+    const float d = 44.0f * s;
+    const ImVec2 lc(r.Min.x + pad + d * 0.5f, r.GetCenter().y);
+    const float pulse = 0.5f + 0.5f * std::sin(anim_ * 2.4f);
+    dl->AddCircleFilled(lc, d * 0.5f + (4.0f + 2.0f * pulse) * s,
+                        IM_COL32(126, 224, 255, static_cast<int>(14.0f + 10.0f * pulse)), 48);
+    dl->AddCircleFilled(lc, d * 0.5f, IM_COL32(11, 15, 22, 255), 48);
+    if (tex_.logo) {
+        dl->AddImageRounded(toTex(tex_.logo),
+                            ImVec2(lc.x - d * 0.5f + 4.0f * s, lc.y - d * 0.5f + 4.0f * s),
+                            ImVec2(lc.x + d * 0.5f - 4.0f * s, lc.y + d * 0.5f - 4.0f * s),
+                            ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 255),
+                            (d - 8.0f * s) * 0.5f);
+    } else {
+        const ImVec2 lsz = textSize("LM", 15.0f * s);
+        label(dl, ImVec2(lc.x - lsz.x * 0.5f, lc.y - lsz.y * 0.5f), kColText, "LM", 15.0f * s);
+    }
+    dl->AddCircle(lc, d * 0.5f, IM_COL32(170, 225, 255, 130), 48, 1.5f * s);
+
+    const float tx = r.Min.x + pad + d + 12.0f * s;
+    const float titleSize = 22.0f * s;
+    const float subSize = 11.5f * s;
+    const float lineGap = 3.0f * s;
+    const ImVec2 ts = textSize(model_.title.c_str(), titleSize);
+    const ImVec2 ss = textSize(model_.subtitle.c_str(), subSize);
+    const float totalH = ts.y + lineGap + ss.y;
+    const float ty = r.Min.y + (height - totalH) * 0.5f;
+    label(dl, ImVec2(tx, ty), kColText, model_.title.c_str(), titleSize);
+    label(dl, ImVec2(tx, ty + ts.y + lineGap), kColAccentTxt, model_.subtitle.c_str(), subSize);
+
+    // Hide button (right)
+    const float hideD = 34.0f * s;
+    const ImVec2 hc(r.Max.x - pad - hideD * 0.5f, r.GetCenter().y);
+    hideBtnCenter_ = hc;
+    const Rect hideRect(ImVec2(hc.x - hideD * 0.5f, hc.y - hideD * 0.5f),
+                        ImVec2(hc.x + hideD * 0.5f, hc.y + hideD * 0.5f));
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool hideHoverNow = io.MousePos.x >= hideRect.Min.x && io.MousePos.x <= hideRect.Max.x &&
+                              io.MousePos.y >= hideRect.Min.y && io.MousePos.y <= hideRect.Max.y;
+    hideHover_ = approach(hideHover_, hideHoverNow ? 1.0f : 0.0f, 16.0f, dt);
+    const float hs = 1.0f + 0.09f * hideHover_;
+    dl->AddCircleFilled(hc, hideD * 0.5f * hs,
+                        lerpColor(IM_COL32(255, 255, 255, 12), IM_COL32(160, 224, 255, 40), hideHover_), 48);
+    dl->AddCircle(hc, hideD * 0.5f * hs,
+                  lerpColor(IM_COL32(255, 255, 255, 44), IM_COL32(160, 224, 255, 190), hideHover_),
+                  48, 1.5f * s);
+    const ImU32 iconCol = lerpColor(kColAccentTxt, kColText, hideHover_);
+    dl->AddLine(ImVec2(hc.x - 6.0f * s, hc.y), ImVec2(hc.x + 6.0f * s, hc.y), iconCol, 2.0f * s);
+
+    // LIVE pill left of the hide button
+    const char* live = "LIVE";
+    const float liveFs = 10.5f * s;
+    const ImVec2 ls = textSize(live, liveFs);
+    const float pillH = 26.0f * s;
+    const float pillW = (9.0f + 6.0f + 5.0f) * s + ls.x + 10.0f * s;
+    const Rect pill(ImVec2(hideRect.Min.x - 10.0f * s - pillW, r.Min.y + (height - pillH) * 0.5f),
+                    ImVec2(hideRect.Min.x - 10.0f * s, r.Min.y + (height + pillH) * 0.5f));
+    dl->AddRectFilled(pill.Min, pill.Max, IM_COL32(126, 224, 255, 16), pillH * 0.5f);
+    dl->AddRect(pill.Min, pill.Max, IM_COL32(160, 224, 255, 70), pillH * 0.5f, 0, 1.0f);
+    const float pulse2 = 0.5f + 0.5f * std::sin(anim_ * 3.2f);
+    const ImVec2 dot(pill.Min.x + 11.0f * s, pill.GetCenter().y);
+    dl->AddCircleFilled(dot, 5.0f * s,
+                        IM_COL32(126, 224, 255, static_cast<int>(20.0f + 26.0f * pulse2)), 24);
+    dl->AddCircleFilled(dot, 3.0f * s, IM_COL32(144, 232, 255, 255), 24);
+    label(dl, ImVec2(pill.Min.x + 19.0f * s, pill.GetCenter().y - ls.y * 0.5f), kColText, live, liveFs);
+
+    // Drag handle: header area left of the LIVE pill
+    const float dragW = std::max(10.0f, pill.Min.x - 6.0f * s - r.Min.x);
+    ImGui::SetCursorScreenPos(r.Min);
+    ImGui::InvisibleButton("##lm_move", ImVec2(dragW, r.GetHeight()));
+    if (ImGui::IsItemActivated()) {
+        grabOffset_.x = io.MousePos.x - panelPos_.x;
+        grabOffset_.y = io.MousePos.y - panelPos_.y;
+    }
+    if (ImGui::IsItemActive()) {
+        panelPos_.x = io.MousePos.x - grabOffset_.x;
+        panelPos_.y = io.MousePos.y - grabOffset_.y;
+    }
+
+    ImGui::SetCursorScreenPos(hideRect.Min);
+    ImGui::InvisibleButton("##lm_hide", ImVec2(hideRect.GetWidth(), hideRect.GetHeight()));
+    if (ImGui::IsItemClicked()) {
+        hidden_ = true;
+        hiddenArm_ = false;
+        logoActive_ = false;
+        const float ld = 46.0f * s;
+        // Same geometry as drawHiddenWidget, so the collapse target is where
+        // the floating logo will actually sit (clamped inside the display).
+        char fpsBuf[32];
+        std::snprintf(fpsBuf, sizeof(fpsBuf), "%.0f FPS", fps_);
+        const ImVec2 fs = textSize(fpsBuf, 10.5f * s);
+        const float logoW = ld + 8.0f * s + (9.0f + 6.0f + 5.0f) * s + fs.x + 9.0f * s;
+        hiddenPos_.x = clampf(hc.x - ld * 0.5f, 0.0f, std::max(0.0f, io.DisplaySize.x - logoW));
+        hiddenPos_.y = clampf(hc.y - ld * 0.5f, 0.0f, std::max(0.0f, io.DisplaySize.y - ld));
+        hiddenPosInit_ = true;
+        scrollDragging_ = false;
+        sliderActive_ = false;
+    }
+}
+
+void Ui::drawTabs(ImDrawList* dl, const ImVec2& pos, float width, float height, float dt) {
+    const float s = scale_;
+    const int n = static_cast<int>(model_.tabs.size());
+    if (n == 0) return;
+    const Rect bar(pos, ImVec2(pos.x + width, pos.y + height));
+    dl->AddRectFilled(bar.Min, bar.Max, kColSegBg, 14.0f * s);
+    dl->AddRect(bar.Min, bar.Max, IM_COL32(255, 255, 255, 18), 14.0f * s, 0, 1.0f);
+
+    const float inset = 4.0f * s;
+    const float cellW = (width - inset * 2.0f) / static_cast<float>(n);
+    const float cellH = height - inset * 2.0f;
+    if (!tabSlideInit_) {
+        tabSlide_ = static_cast<float>(clampi(activeTab_, 0, n - 1));
+        tabSlideInit_ = true;
+    }
+    const float targetIdx = static_cast<float>(clampi(activeTab_, 0, n - 1));
+    tabSlide_ = approach(tabSlide_, targetIdx, 18.0f, dt);
+
+    {
+        const float px = bar.Min.x + inset + tabSlide_ * cellW;
+        const Rect pill(ImVec2(px, bar.Min.y + inset), ImVec2(px + cellW, bar.Min.y + inset + cellH));
+        dl->AddRectFilled(pill.Min, pill.Max, IM_COL32(255, 255, 255, 16), 10.0f * s);
+        dl->AddRect(pill.Min, pill.Max, IM_COL32(160, 224, 255, 110), 10.0f * s, 0, 1.2f * s);
+    }
+
+    for (int i = 0; i < n; ++i) {
+        ImGui::PushID(i);
+        const Rect cell(ImVec2(bar.Min.x + inset + static_cast<float>(i) * cellW, bar.Min.y + inset),
+                        ImVec2(bar.Min.x + inset + static_cast<float>(i + 1) * cellW, bar.Min.y + inset + cellH));
+        ImGui::SetCursorScreenPos(cell.Min);
+        ImGui::InvisibleButton("##tab", ImVec2(cell.GetWidth(), cell.GetHeight()));
+        const bool hovered = ImGui::IsItemHovered();
+        if (ImGui::IsItemClicked() && activeTab_ != i) {
+            activeTab_ = i;
+            scrollTarget_ = 0.0f;
+            scroll_ = 0.0f;
+            pressStart_ = ImVec2(-1.0f, -1.0f);
+            scrollDragging_ = false;
+        }
+        const bool sel = i == activeTab_;
+        const auto& tab = model_.tabs[i];
+        const float fs = 12.0f * s;
+        const ImVec2 ts = textSize(tab.name.c_str(), fs);
+        const float is = 18.0f * s;
+        const bool hasIcon = (i < 4 && tex_.icons[i] != 0);
+        const float contentW = (hasIcon ? is + 6.0f * s : 0.0f) + ts.x;
+        const float startX = cell.GetCenter().x - contentW * 0.5f;
+        const ImU32 textCol = sel ? kColText : (hovered ? kColAccentTxt : kColDim);
+        if (hasIcon) {
+            dl->AddImage(toTex(tex_.icons[i]),
+                         ImVec2(startX, cell.GetCenter().y - is * 0.5f),
+                         ImVec2(startX + is, cell.GetCenter().y + is * 0.5f),
+                         ImVec2(0, 0), ImVec2(1, 1),
+                         sel ? IM_COL32(210, 240, 255, 255)
+                             : (hovered ? IM_COL32(255, 255, 255, 200) : IM_COL32(255, 255, 255, 120)));
+        }
+        label(dl, ImVec2(startX + (hasIcon ? is + 6.0f * s : 0.0f), cell.GetCenter().y - ts.y * 0.5f),
+              textCol, tab.name.c_str(), fs);
+        ImGui::PopID();
+    }
+}
+
+void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& tab,
+                   float scroll, float viewTop, float viewBottom, float dt) {
+    const float s = scale_;
+    const float cardH = 68.0f * s;
+    const float gap = 10.0f * s;
+    const float padX = 16.0f * s;
+    const float headerH = 32.0f * s;
+    const float labelFs = 15.5f * s;
+    const float valueFs = 14.0f * s;
+    float cy = pos.y - scroll;
+
+    for (size_t idx = 0; idx < tab.items.size(); ++idx) {
+        const MenuItem& it = tab.items[idx];
+        if (it.type == ItemType::Header) {
+            const float top = cy, bottom = cy + headerH;
+            if (bottom > viewTop && top < viewBottom) {
+                const float hs = 11.0f * s;
+                const ImVec2 ts = textSize(it.label.c_str(), hs);
+                const float midY = cy + headerH * 0.5f;
+                dl->AddRectFilled(ImVec2(pos.x + 2.0f * s, midY - 7.0f * s),
+                                  ImVec2(pos.x + 5.0f * s, midY + 7.0f * s),
+                                  IM_COL32(126, 224, 255, 220), 1.5f * s);
+                label(dl, ImVec2(pos.x + 12.0f * s, midY - ts.y * 0.5f), kColAccentTxt,
+                      it.label.c_str(), hs);
+                const float lineX = pos.x + 12.0f * s + ts.x + 10.0f * s;
+                if (lineX < pos.x + width - 4.0f * s) {
+                    dl->AddLine(ImVec2(lineX, midY), ImVec2(pos.x + width, midY), kColHairline, 1.0f);
+                }
+            }
+            cy += headerH + gap;
+            continue;
+        }
+
+        const float top = cy, bottom = cy + cardH;
+        const bool visible = bottom > viewTop && top < viewBottom;
+        if (visible) {
+            ImGui::PushID(static_cast<int>(idx));
+            const Rect card(ImVec2(pos.x, top), ImVec2(pos.x + width, bottom));
+            const bool hovered = ImGui::IsMouseHoveringRect(card.Min, card.Max);
+            const int animKey = activeTab_ * 1000 + static_cast<int>(idx);
+            float& hov = cardAnim_[animKey];
+            approach(hov, hovered ? 1.0f : 0.0f, 14.0f, dt);
+
+            const float rad = 14.0f * s;
+            dl->AddRectFilled(card.Min, card.Max, lerpColor(kColCard, kColCardHover, hov), rad);
+            if (hov > 0.01f) {
+                const int ha = static_cast<int>(34.0f * hov);
+                dl->AddRectFilledMultiColor(ImVec2(card.Min.x + rad * 0.6f, card.Min.y + 1.0f),
+                                            ImVec2(card.Max.x - rad * 0.6f, card.Min.y + cardH * 0.75f),
+                                            IM_COL32(126, 200, 255, ha), IM_COL32(126, 200, 255, ha),
+                                            IM_COL32(126, 200, 255, 0), IM_COL32(126, 200, 255, 0));
+            }
+            dl->AddRect(card.Min, card.Max,
+                        lerpColor(IM_COL32(255, 255, 255, 20), IM_COL32(150, 215, 255, 96), hov),
+                        rad, 0, 1.0f);
+
+            int& val = state_.values[it.key];
+            if (it.type == ItemType::Toggle) {
+                float& anim = toggleAnim_[it.key];
+                approach(anim, val ? 1.0f : 0.0f, 18.0f, dt);
+                if (anim > 0.01f) {
+                    dl->AddRectFilled(ImVec2(card.Min.x + 4.0f * s, card.Min.y + 12.0f * s),
+                                      ImVec2(card.Min.x + 7.0f * s, card.Max.y - 12.0f * s),
+                                      IM_COL32(126, 224, 255, static_cast<int>(200.0f * anim)), 1.5f * s);
+                }
+                const ImVec2 ls = textSize(it.label.c_str(), labelFs);
+                label(dl, ImVec2(pos.x + padX, card.Min.y + (cardH - ls.y) * 0.5f),
+                      kColText, it.label.c_str(), labelFs);
+                const Rect right(ImVec2(pos.x + width - padX - 54.0f * s, card.Min.y),
+                                 ImVec2(pos.x + width - padX, card.Max.y));
+                if (toggleWidget("t", right, anim)) {
+                    val = val ? 0 : 1;
+                    sink_.onToggle(it.key, val != 0);
+                }
+            } else if (it.type == ItemType::Seekbar) {
+                const ImVec2 ls = textSize(it.label.c_str(), labelFs);
+                const float labelY = card.Min.y + 11.0f * s;
+                label(dl, ImVec2(pos.x + padX, labelY), kColText, it.label.c_str(), labelFs);
+                char buf[24];
+                std::snprintf(buf, sizeof(buf), "%d", val);
+                const ImVec2 vs = textSize(buf, valueFs);
+                const float chipH = 24.0f * s;
+                const float chipW = vs.x + 18.0f * s;
+                const Rect chip(ImVec2(card.Max.x - padX - chipW, labelY + (ls.y - chipH) * 0.5f),
+                                ImVec2(card.Max.x - padX, labelY + (ls.y + chipH) * 0.5f));
+                dl->AddRectFilled(chip.Min, chip.Max, IM_COL32(255, 255, 255, 12), chipH * 0.5f);
+                dl->AddRect(chip.Min, chip.Max, IM_COL32(160, 224, 255, 60), chipH * 0.5f, 0, 1.0f);
+                label(dl, ImVec2(chip.Min.x + 9.0f * s, chip.GetCenter().y - vs.y * 0.5f),
+                      kColIceSoft, buf, valueFs);
+                const Rect sr(ImVec2(pos.x + padX, card.Min.y + 38.0f * s),
+                              ImVec2(card.Max.x - padX, card.Max.y - 8.0f * s));
+                if (sliderWidget("s", sr, it.minValue, it.maxValue, val)) {
+                    sink_.onSlider(it.key, val);
+                }
+            } else if (it.type == ItemType::Radio) {
+                label(dl, ImVec2(pos.x + padX, card.Min.y + 9.0f * s), kColText, it.label.c_str(), labelFs);
+                const Rect rr(ImVec2(pos.x + padX, card.Min.y + 33.0f * s),
+                              ImVec2(card.Max.x - padX, card.Max.y - 9.0f * s));
+                bool changed = false;
+                const int nv = radioWidget("r", it.key.c_str(), rr, it.options, val, changed, dt);
+                if (changed) {
+                    val = nv;
+                    sink_.onRadio(it.key, val);
+                }
+            }
+            ImGui::PopID();
+        }
+        cy += cardH + gap;
+    }
+}
+
+void Ui::drawFooter(ImDrawList* dl, const ImVec2& pos, float width, float height) {
+    const float s = scale_;
+    dl->AddLine(ImVec2(pos.x, pos.y + 1.0f), ImVec2(pos.x + width, pos.y + 1.0f), kColHairline, 1.0f);
+    const float midY = pos.y + 1.0f + (height - 1.0f) * 0.5f;
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%.0f FPS", fps_);
+    const float fs = 10.5f * s;
+    const ImVec2 ts = textSize(buf, fs);
+    label(dl, ImVec2(pos.x + 2.0f * s, midY - ts.y * 0.5f), kColDim, buf, fs);
+    const char* hint = "DRAG HEADER  ·  RESIZE CORNER";
+    const ImVec2 hs = textSize(hint, fs);
+    label(dl, ImVec2(pos.x + width - 2.0f * s - hs.x, midY - hs.y * 0.5f), kColFaint, hint, fs);
+}
+
+void Ui::drawResizeGrip(ImDrawList* dl, const ImVec2& corner) {
+    const float s = scale_;
+    for (int i = 0; i < 3; ++i) {
+        const float off = (7.0f + static_cast<float>(i) * 5.5f) * s;
+        dl->AddLine(ImVec2(corner.x - off, corner.y - 6.0f * s),
+                    ImVec2(corner.x - 6.0f * s, corner.y - off),
+                    IM_COL32(160, 210, 255, 150), 1.6f * s);
+    }
+}
+
+void Ui::drawHiddenWidget(float dt) {
+    const float s = clampf(scale_, 0.75f, 1.35f);
+    const ImGuiIO& io = ImGui::GetIO();
+    const float W = io.DisplaySize.x;
+    const float H = io.DisplaySize.y;
+    const float d = 46.0f * s;
+    const float gap = 8.0f * s;
+    char fpsBuf[32];
+    std::snprintf(fpsBuf, sizeof(fpsBuf), "%.0f FPS", fps_);
+    const float fs = 10.5f * s;
+    const ImVec2 ts = textSize(fpsBuf, fs);
+    const float pillW = (9.0f + 6.0f + 5.0f) * s + ts.x + 9.0f * s;
+    const float pillH = 26.0f * s;
+    const float totalW = d + gap + pillW;
+    const float totalH = d;
+
+    if (!hiddenPosInit_) {
+        hiddenPos_ = ImVec2(14.0f * s, 96.0f * s);
+        hiddenPosInit_ = true;
+    }
+    hiddenPos_.x = clampf(hiddenPos_.x, 0.0f, std::max(0.0f, W - totalW));
+    hiddenPos_.y = clampf(hiddenPos_.y, 0.0f, std::max(0.0f, H - totalH));
+
+    const float lProg = clampf((hiddenAnim_ - 0.35f) / 0.65f, 0.0f, 1.0f);
+    const float logoScale = lerpf(0.35f, 1.0f, easeOutCubic(lProg));
+    const float logoAlpha = smooth01(0.0f, 0.55f, lProg);
+
+    ImGui::SetNextWindowPos(hiddenPos_);
+    ImGui::SetNextWindowSize(ImVec2(totalW, totalH));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
+    ImGui::Begin("##lm_hidden", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
+                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                 ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar |
+                 ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(3);
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const int vtxStart = dl->VtxBuffer.Size;
+    const ImVec2 c(hiddenPos_.x + d * 0.5f, hiddenPos_.y + d * 0.5f);
+    const float r = d * 0.5f;
+    const float pulse = 0.5f + 0.5f * std::sin(anim_ * 2.6f);
+    dl->AddCircleFilled(c, r + (7.0f + 3.0f * pulse) * s,
+                        IM_COL32(126, 224, 255, static_cast<int>(16.0f + 12.0f * pulse)), 56);
+    dl->AddCircleFilled(c, r + 2.0f * s, IM_COL32(0, 0, 0, 90), 56);
+    dl->AddCircleFilled(c, r, IM_COL32(12, 16, 23, 246), 56);
+    if (tex_.logo) {
+        dl->AddImageRounded(toTex(tex_.logo),
+                            ImVec2(c.x - r + 3.0f * s, c.y - r + 3.0f * s),
+                            ImVec2(c.x + r - 3.0f * s, c.y + r - 3.0f * s),
+                            ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 255), r - 3.0f * s);
+    } else {
+        const ImVec2 lsz = textSize("LM", 16.0f * s);
+        label(dl, ImVec2(c.x - lsz.x * 0.5f, c.y - lsz.y * 0.5f), kColText, "LM", 16.0f * s);
+    }
+    dl->AddCircle(c, r, IM_COL32(170, 225, 255, 150), 56, 1.5f * s);
+
+    const Rect pill(ImVec2(hiddenPos_.x + d + gap, hiddenPos_.y + (totalH - pillH) * 0.5f),
+                    ImVec2(hiddenPos_.x + d + gap + pillW, hiddenPos_.y + (totalH + pillH) * 0.5f));
+    dl->AddRectFilled(pill.Min, pill.Max, IM_COL32(12, 16, 23, 235), pillH * 0.5f);
+    dl->AddRect(pill.Min, pill.Max, IM_COL32(160, 220, 255, 55), pillH * 0.5f, 0, 1.0f);
+    const ImVec2 dot(pill.Min.x + 11.0f * s, pill.GetCenter().y);
+    dl->AddCircleFilled(dot, 5.2f * s,
+                        IM_COL32(126, 224, 255, static_cast<int>(26.0f + 18.0f * pulse)), 24);
+    dl->AddCircleFilled(dot, 3.0f * s, IM_COL32(144, 232, 255, 255), 24);
+    label(dl, ImVec2(pill.Min.x + 19.0f * s, pill.GetCenter().y - ts.y * 0.5f), kColText, fpsBuf, fs);
+
+    const bool interactive = hidden_ && hiddenAnim_ >= 0.999f;
+    if (interactive) {
+        ImGui::SetCursorScreenPos(hiddenPos_);
+        ImGui::InvisibleButton("##lm_logo", ImVec2(totalW, totalH));
+        if (!hiddenArm_) {
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) hiddenArm_ = true;
+            logoActive_ = false;
+        } else {
+            if (ImGui::IsItemActivated()) {
+                logoActive_ = true;
+                logoPressPos_ = io.MousePos;
+                logoGrabOffset_.x = io.MousePos.x - hiddenPos_.x;
+                logoGrabOffset_.y = io.MousePos.y - hiddenPos_.y;
+            }
+            if (ImGui::IsItemActive()) {
+                hiddenPos_.x = io.MousePos.x - logoGrabOffset_.x;
+                hiddenPos_.y = io.MousePos.y - logoGrabOffset_.y;
+            }
+            if (ImGui::IsItemDeactivated()) {
+                if (logoActive_) {
+                    const float dx = io.MousePos.x - logoPressPos_.x;
+                    const float dy = io.MousePos.y - logoPressPos_.y;
+                    const float moved = std::sqrt(dx * dx + dy * dy);
+                    const Rect self(hiddenPos_, ImVec2(hiddenPos_.x + totalW, hiddenPos_.y + totalH));
+                    const bool inside = io.MousePos.x >= self.Min.x - 14.0f * s &&
+                                        io.MousePos.x <= self.Max.x + 14.0f * s &&
+                                        io.MousePos.y >= self.Min.y - 14.0f * s &&
+                                        io.MousePos.y <= self.Max.y + 14.0f * s;
+                    if (moved < 8.0f * s && inside) {
+                        hidden_ = false;
+                        hiddenArm_ = false;
+                        scrollDragging_ = false;
+                        sliderActive_ = false;
+                    }
+                }
+                logoActive_ = false;
+            }
+        }
+    } else {
+        logoActive_ = false;
+    }
+    (void)dt;
+    applyVtxTransform(dl, vtxStart, c, logoScale, logoAlpha, ImVec2(0, 0));
+    ImGui::End();
+}
+
+void Ui::draw(float dt) {
+    dt = clampf(dt, 0.0f, 0.1f);
+    anim_ += dt;
+    fps_ = dt > 0.0001f ? fps_ * 0.9f + (1.0f / dt) * 0.1f : fps_;
+    if (!visible_) {
+        touchValid_ = false;
+        return;
+    }
+
+    ImGuiIO& io = ImGui::GetIO();
+    const float W = io.DisplaySize.x;
+    const float H = io.DisplaySize.y;
+    if (W < 32.0f || H < 32.0f) return;
+
+    const float s = clampf(scale_, 0.75f, 1.35f);
+
+    appear_ = std::min(1.0f, appear_ + dt * 4.5f);
+    {
+        const float dir = hidden_ ? 1.0f : -1.0f;
+        const float dur = hidden_ ? kHideDur : kShowDur;
+        hiddenAnim_ = clampf(hiddenAnim_ + dir * dt / dur, 0.0f, 1.0f);
+    }
+
+    const float panelPresence = 1.0f - hiddenAnim_;
+    const float logoPresence = hiddenAnim_;
+    const bool panelInteractive = !hidden_ && hiddenAnim_ <= 0.0005f;
+
+    float ux1 = 1e9f, uy1 = 1e9f, ux2 = -1e9f, uy2 = -1e9f;
+    bool anyTouch = false;
+    auto addTouch = [&](float x1, float y1, float x2, float y2) {
+        if (x2 <= x1 || y2 <= y1) return;
+        ux1 = std::min(ux1, x1); uy1 = std::min(uy1, y1);
+        ux2 = std::max(ux2, x2); uy2 = std::max(uy2, y2);
+        anyTouch = true;
+    };
+
+    if (panelPresence > 0.001f) {
+        const float margin = 10.0f * s;
+        const float maxW = std::max(140.0f, W - margin * 2.0f);
+        const float maxH = std::max(140.0f, H - margin * 2.0f);
+        if (!layoutInit_) {
+            panelSize_ = ImVec2(std::min(maxW, 520.0f * s), std::min(maxH, 820.0f * s));
+            panelPos_ = ImVec2((W - panelSize_.x) * 0.5f, (H - panelSize_.y) * 0.5f);
+            layoutInit_ = true;
+        }
+        const float minW = std::min(maxW, 360.0f * s);
+        const float minH = std::min(maxH, 460.0f * s);
+        panelSize_.x = clampf(panelSize_.x, minW, maxW);
+        panelSize_.y = clampf(panelSize_.y, minH, maxH);
+        panelPos_.x = clampf(panelPos_.x, 0.0f, std::max(0.0f, W - panelSize_.x));
+        panelPos_.y = clampf(panelPos_.y, 0.0f, std::max(0.0f, H - panelSize_.y));
+
+        if (!hiddenPosInit_) {
+            hiddenPos_ = ImVec2(panelPos_.x + 14.0f * s, panelPos_.y + 14.0f * s);
+            hiddenPosInit_ = true;
+        }
+
+        const ImVec2 pMin = panelPos_;
+        const ImVec2 pMax = ImVec2(panelPos_.x + panelSize_.x, panelPos_.y + panelSize_.y);
+        const ImVec2 panelCenter((pMin.x + pMax.x) * 0.5f, (pMin.y + pMax.y) * 0.5f);
+
+        const float e = easeInOutCubic(hiddenAnim_);
+        const float appearE = easeOutCubic(appear_);
+        const float panelScale = lerpf(1.0f, 0.16f, e) * lerpf(0.95f, 1.0f, appearE);
+        const float panelAlpha = (1.0f - smooth01(0.48f, 1.0f, hiddenAnim_)) * smooth01(0.0f, 0.4f, appear_);
+        const float logoD = 46.0f * s;
+        const ImVec2 logoCenter(hiddenPos_.x + logoD * 0.5f, hiddenPos_.y + logoD * 0.5f);
+        const ImVec2 shift((logoCenter.x - panelCenter.x) * e, (logoCenter.y - panelCenter.y) * e);
+
+        ImDrawList* bg = ImGui::GetBackgroundDrawList();
+        {
+            const int sa = static_cast<int>(72.0f * panelAlpha);
+            if (sa > 0) {
+                bg->AddRectFilled(ImVec2(pMin.x - 9.0f * s + shift.x, pMin.y - 6.0f * s + shift.y),
+                                  ImVec2(pMax.x + 9.0f * s + shift.x, pMax.y + 12.0f * s + shift.y),
+                                  IM_COL32(0, 0, 0, sa), 26.0f * s);
+                bg->AddRectFilled(ImVec2(pMin.x - 3.0f * s + shift.x, pMin.y - 1.0f * s + shift.y),
+                                  ImVec2(pMax.x + 3.0f * s + shift.x, pMax.y + 5.0f * s + shift.y),
+                                  IM_COL32(0, 0, 0, static_cast<int>(sa * 0.8f)), 21.0f * s);
+            }
+        }
+
+        ImGui::SetNextWindowPos(pMin);
+        ImGui::SetNextWindowSize(panelSize_);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
+        ImGui::Begin("##lm_panel", nullptr,
+                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                     ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
+                     ImGuiWindowFlags_NoBringToFrontOnFocus);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(3);
+
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const int vtxStart = dl->VtxBuffer.Size;
+        dl->PushClipRect(pMin, pMax, true);
+
+        // Panel surface
+        const float rr = 22.0f * s;
+        dl->AddRectFilled(pMin, pMax, kColPanelBase, rr);
+        {
+            const float sheenX = rr * 0.72f;
+            dl->AddRectFilledMultiColor(ImVec2(pMin.x + sheenX, pMin.y + 1.0f),
+                                        ImVec2(pMax.x - sheenX, pMin.y + panelSize_.y * 0.52f),
+                                        IM_COL32(30, 39, 56, 170), IM_COL32(30, 39, 56, 170),
+                                        IM_COL32(10, 12, 17, 0), IM_COL32(10, 12, 17, 0));
+            dl->AddRectFilledMultiColor(ImVec2(pMin.x + rr, pMin.y + 0.5f),
+                                        ImVec2(pMax.x - rr, pMin.y + 1.8f * s),
+                                        IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 64),
+                                        IM_COL32(255, 255, 255, 64), IM_COL32(255, 255, 255, 0));
+        }
+        dl->AddRect(pMin, pMax, IM_COL32(255, 255, 255, 30), rr, 0, 1.0f);
+        dl->AddRect(ImVec2(pMin.x + 1.6f * s, pMin.y + 1.6f * s),
+                    ImVec2(pMax.x - 1.6f * s, pMax.y - 1.6f * s),
+                    IM_COL32(255, 255, 255, 9), rr - 1.6f * s, 0, 1.0f);
+
+        const float pad = 12.0f * s;
+        const float innerX = pMin.x + pad;
+        const float innerW = panelSize_.x - pad * 2.0f;
+        const float headerH = 78.0f * s;
+        const float tabsH = 46.0f * s;
+        const float footerH = 30.0f * s;
+        const float gapH = 10.0f * s;
+        const float gapT = 12.0f * s;
+        float y = pMin.y + pad;
+
+        // Non-interactive frames: park the pointer off-screen so widgets
+        // can't latch clicks while the panel is scaling in/out.
+        const ImVec2 savedMouse = io.MousePos;
+        const bool savedDown = io.MouseDown[0];
+        const float savedWheel = io.MouseWheel;
+        if (!panelInteractive) {
+            io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
+            io.MouseDown[0] = false;
+            io.MouseWheel = 0.0f;
+        }
+
+        drawHeader(dl, ImVec2(innerX, y), innerW, headerH, dt);
+        y += headerH + gapH;
+        drawTabs(dl, ImVec2(innerX, y), innerW, tabsH, dt);
+        y += tabsH + gapT;
+
+        const float contentTop = y;
+        const float contentBottom = pMax.y - pad - footerH - 4.0f * s;
+        const float viewH = std::max(0.0f, contentBottom - contentTop);
+
+        float contentH = 0.0f;
+        if (activeTab_ >= 0 && activeTab_ < static_cast<int>(model_.tabs.size())) {
+            const Tab& tab = model_.tabs[activeTab_];
+            for (const auto& it : tab.items) {
+                contentH += (it.type == ItemType::Header ? 32.0f : 68.0f) * s + 10.0f * s;
+            }
+        }
+        const float maxScroll = std::max(0.0f, contentH - viewH);
+        if (ImGui::IsMouseHoveringRect(ImVec2(pMin.x, contentTop), ImVec2(pMax.x, contentBottom))) {
+            if (io.MouseWheel != 0.0f) {
+                scrollTarget_ = clampf(scrollTarget_ - io.MouseWheel * 52.0f * s, 0.0f, maxScroll);
+            }
+        }
+        scrollTarget_ = clampf(scrollTarget_, 0.0f, maxScroll);
+        scroll_ += (scrollTarget_ - scroll_) * std::min(1.0f, dt * 16.0f);
+        if (scroll_ > maxScroll) { scroll_ = maxScroll; scrollTarget_ = maxScroll; }
+
+        dl->PushClipRect(ImVec2(innerX, contentTop), ImVec2(innerX + innerW, contentBottom), true);
+        if (activeTab_ >= 0 && activeTab_ < static_cast<int>(model_.tabs.size())) {
+            drawItems(dl, ImVec2(innerX, contentTop), innerW, model_.tabs[activeTab_],
+                      scroll_, contentTop, contentBottom, dt);
+        }
+        dl->PopClipRect();
+
+        // Scrollbar
+        if (contentH > viewH && viewH > 0.0f) {
+            const float barH = std::max(30.0f * s, viewH * viewH / contentH);
+            const float t = scroll_ / std::max(1.0f, contentH - viewH);
+            const float by = contentTop + t * (viewH - barH);
+            dl->AddRectFilled(ImVec2(pMax.x - pad + 2.0f * s, by),
+                              ImVec2(pMax.x - pad + 5.0f * s, by + barH),
+                              IM_COL32(160, 220, 255, 150), 1.5f * s);
+        }
+
+        drawFooter(dl, ImVec2(innerX, pMax.y - pad - footerH), innerW, footerH);
+
+        // Blank-area scroll drag
+        const bool mouseDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        if (!mouseDown) {
+            scrollDragging_ = false;
+            sliderActive_ = false;
+            pressStart_ = ImVec2(-1.0f, -1.0f);
+        } else if (pressStart_.x < 0.0f) {
+            pressStart_ = io.MousePos;
+        }
+        const bool canScroll = maxScroll > 0.5f;
+        if (canScroll && mouseDown && !sliderActive_ && pressStart_.x >= innerX &&
+            pressStart_.x <= innerX + innerW && pressStart_.y >= contentTop &&
+            pressStart_.y <= contentBottom) {
+            if (scrollDragging_) {
+                const float dy = io.MousePos.y - scrollDragLastY_;
+                scrollDragLastY_ = io.MousePos.y;
+                scrollTarget_ = clampf(scrollTarget_ - dy, 0.0f, maxScroll);
+            } else if (std::fabs(io.MousePos.y - pressStart_.y) > 4.0f * s) {
+                scrollDragging_ = true;
+                scrollDragLastY_ = io.MousePos.y;
+            }
+        }
+
+        // Resize grip, bottom-right corner
+        drawResizeGrip(dl, pMax);
+        const float grip = 34.0f * s;
+        ImGui::SetCursorScreenPos(ImVec2(pMax.x - grip, pMax.y - grip));
+        ImGui::InvisibleButton("##lm_resize", ImVec2(grip, grip));
+        if (ImGui::IsItemActivated()) {
+            grabOffset_.x = panelSize_.x - io.MousePos.x;
+            grabOffset_.y = panelSize_.y - io.MousePos.y;
+        }
+        if (ImGui::IsItemActive()) {
+            panelSize_.x = io.MousePos.x + grabOffset_.x;
+            panelSize_.y = io.MousePos.y + grabOffset_.y;
+        }
+
+        if (!panelInteractive) {
+            io.MousePos = savedMouse;
+            io.MouseDown[0] = savedDown;
+            io.MouseWheel = savedWheel;
+        }
+
+        dl->PopClipRect();
+        applyVtxTransform(dl, vtxStart, panelCenter, panelScale, panelAlpha, shift);
+        ImGui::End();
+
+        // Touch rect from the transformed panel bounds
+        const ImVec2 tc(panelCenter.x + shift.x, panelCenter.y + shift.y);
+        const float thw = panelSize_.x * 0.5f * panelScale;
+        const float thh = panelSize_.y * 0.5f * panelScale;
+        addTouch(tc.x - thw, tc.y - thh, tc.x + thw, tc.y + thh);
+    }
+
+    if (logoPresence > 0.001f) {
+        drawHiddenWidget(dt);
+        const float ld = 46.0f * s;
+        const float gap = 8.0f * s;
+        const ImVec2 fs = textSize("999 FPS", 10.5f * s);
+        const float totalW = ld + gap + (9.0f + 6.0f + 5.0f) * s + fs.x + 9.0f * s;
+        addTouch(hiddenPos_.x, hiddenPos_.y, hiddenPos_.x + totalW, hiddenPos_.y + ld);
+    }
+
+    if (anyTouch) {
+        touchValid_ = true;
+        touchX1_ = ux1;
+        touchY1_ = uy1;
+        touchX2_ = ux2;
+        touchY2_ = uy2;
+    } else {
+        touchValid_ = false;
+    }
+}
+
+} // namespace lm
