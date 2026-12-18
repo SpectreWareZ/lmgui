@@ -21,6 +21,7 @@ constexpr ImU32 kColIceSoft      = IM_COL32(206, 240, 255, 255);
 constexpr ImU32 kColTrackOff     = IM_COL32(38, 45, 58, 255);
 constexpr ImU32 kColHairline     = IM_COL32(255, 255, 255, 14);
 
+constexpr float kPi = 3.14159265358979f;
 constexpr float kHideDur = 0.32f;
 constexpr float kShowDur = 0.38f;
 
@@ -88,6 +89,22 @@ void applyVtxTransform(ImDrawList* dl, int vtxStart, const ImVec2& pivot, float 
     }
 }
 
+// Fonts are rasterised at every integer pixel size the UI uses (8..30 px),
+// so text is drawn 1:1 from the atlas instead of being resampled from a
+// single oversized font, which is what made the panel look soft.
+std::vector<ImFont*> gFonts;
+
+ImFont* nearestFont(float px) {
+    if (gFonts.empty()) return nullptr;
+    ImFont* best = gFonts[0];
+    float bestD = std::fabs(best->FontSize - px);
+    for (ImFont* f : gFonts) {
+        const float d = std::fabs(f->FontSize - px);
+        if (d < bestD) { bestD = d; best = f; }
+    }
+    return best;
+}
+
 } // namespace
 
 Ui::Ui(PanelModel model, State state, ConfigSink& sink)
@@ -99,39 +116,70 @@ void Ui::setVisible(bool v) {
     if (v && !visible_) {
         appear_ = 0.0f;
         tabSlideInit_ = false;
+        hidden_ = false;
+        hiddenAnim_ = 0.0f;
+        hiddenArm_ = false;
+        logoActive_ = false;
+        logoDragArmed_ = false;
+        logoSnap_ = false;
+        scrollDragging_ = false;
+        sliderActive_ = false;
+        pressStart_ = ImVec2(-1.0f, -1.0f);
+        flingVel_ = 0.0f;
     }
     visible_ = v;
 }
 
 bool loadFonts(float density) {
+    (void)density;
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
+    gFonts.clear();
     static const char* kPaths[] = {
         "/system/fonts/Roboto-Regular.ttf",
         "/system/fonts/Roboto-Medium.ttf",
         "/system/fonts/NotoSans-Regular.ttf",
         "/system/fonts/DroidSans.ttf",
     };
-    const float size = std::max(15.0f, 15.0f * density * 0.5f);
+    // ASCII only: the panel labels are English and it keeps the multi-size
+    // atlas small enough to upload quickly.
+    static const ImWchar kRanges[] = {0x20, 0x7E, 0};
     for (const char* p : kPaths) {
         if (FILE* f = fopen(p, "rb")) {
             fclose(f);
-            if (io.Fonts->AddFontFromFileTTF(p, size)) {
+            bool ok = true;
+            for (int px = 8; px <= 30; ++px) {
+                ImFont* font = io.Fonts->AddFontFromFileTTF(
+                    p, static_cast<float>(px), nullptr, kRanges);
+                if (!font) { ok = false; break; }
+                gFonts.push_back(font);
+            }
+            if (ok && !gFonts.empty()) {
                 io.Fonts->Build();
                 return true;
             }
+            io.Fonts->Clear();
+            gFonts.clear();
         }
     }
+    gFonts.clear();
     io.Fonts->AddFontDefault();
     io.Fonts->Build();
     return false;
 }
 
 void Ui::label(ImDrawList* dl, const ImVec2& pos, ImU32 col, const char* text, float size) {
-    dl->AddText(ImGui::GetFont(), size, pos, col, text);
+    ImFont* f = nearestFont(size);
+    if (f) {
+        dl->AddText(f, f->FontSize, pos, col, text);
+    } else {
+        dl->AddText(ImGui::GetFont(), size, pos, col, text);
+    }
 }
 
 ImVec2 Ui::textSize(const char* text, float size) {
+    ImFont* f = nearestFont(size);
+    if (f) return f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.0f, text);
     return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
 }
 
@@ -352,17 +400,62 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
     dl->AddCircleFilled(dot, 3.0f * s, IM_COL32(144, 232, 255, 255), 24);
     label(dl, ImVec2(pill.Min.x + 19.0f * s, pill.GetCenter().y - ls.y * 0.5f), kColText, live, liveFs);
 
-    // Drag handle: header area left of the LIVE pill
-    const float dragW = std::max(10.0f, pill.Min.x - 6.0f * s - r.Min.x);
+    // Lock button: toggles panel drag/resize so the panel can't be moved
+    // by mistake mid-game.
+    const float lockD = 34.0f * s;
+    const float lockHit = std::max(44.0f * s, lockD + 10.0f * s);
+    const ImVec2 lkc(pill.Min.x - 8.0f * s - lockD * 0.5f, r.GetCenter().y);
+    const Rect lockHitRect(ImVec2(lkc.x - lockHit * 0.5f, lkc.y - lockHit * 0.5f),
+                           ImVec2(lkc.x + lockHit * 0.5f, lkc.y + lockHit * 0.5f));
+    const bool lockHoverNow = io.MousePos.x >= lockHitRect.Min.x && io.MousePos.x <= lockHitRect.Max.x &&
+                              io.MousePos.y >= lockHitRect.Min.y && io.MousePos.y <= lockHitRect.Max.y;
+    lockHover_ = approach(lockHover_, lockHoverNow ? 1.0f : 0.0f, 16.0f, dt);
+    {
+        const float lk = locked_ ? 1.0f : 0.0f;
+        const float lhov = lockHover_ * 0.35f + (locked_ ? 0.65f : 0.0f);
+        dl->AddCircleFilled(lkc, lockD * 0.5f * (1.0f + 0.09f * lockHover_),
+                            lerpColor(IM_COL32(255, 255, 255, 12),
+                                      IM_COL32(126, 224, 255, 46), lhov), 48);
+        dl->AddCircle(lkc, lockD * 0.5f * (1.0f + 0.09f * lockHover_),
+                      lerpColor(IM_COL32(255, 255, 255, 44),
+                                IM_COL32(160, 224, 255, 200), lhov), 48, 1.5f * s);
+        const ImU32 lc = lerpColor(kColAccentTxt, kColIceSoft, lhov);
+        // Padlock: body + shackle (closed when locked, raised/open when not).
+        const float bw = 11.0f * s, bh = 9.0f * s;
+        const ImVec2 bMin(lkc.x - bw * 0.5f, lkc.y - 1.0f * s);
+        const ImVec2 bMax(lkc.x + bw * 0.5f, bMin.y + bh);
+        dl->AddRectFilled(bMin, bMax, lc, 2.5f * s);
+        if (locked_) {
+            dl->PathArcTo(ImVec2(lkc.x, bMin.y), 4.0f * s, kPi, 2.0f * kPi, 14);
+            dl->PathStroke(lc, 0, 1.8f * s);
+        } else {
+            dl->PathArcTo(ImVec2(lkc.x + 3.0f * s, bMin.y - 1.5f * s), 3.6f * s,
+                          kPi * 1.05f, kPi * 1.9f, 12);
+            dl->PathStroke(lc, 0, 1.8f * s);
+        }
+        dl->AddCircleFilled(ImVec2(lkc.x, bMin.y + bh * 0.5f), 1.6f * s,
+                            locked_ ? IM_COL32(12, 18, 28, 255) : IM_COL32(12, 18, 28, 220), 12);
+        (void)lk;
+    }
+    ImGui::SetCursorScreenPos(lockHitRect.Min);
+    if (ImGui::InvisibleButton("##lm_lock", ImVec2(lockHit, lockHit))) {
+        locked_ = !locked_;
+        grabOffset_ = ImVec2(0.0f, 0.0f);
+    }
+
+    // Drag handle: header area left of the lock button (locked disables it)
+    const float dragW = std::max(10.0f, lockHitRect.Min.x - 4.0f * s - r.Min.x);
     ImGui::SetCursorScreenPos(r.Min);
     ImGui::InvisibleButton("##lm_move", ImVec2(dragW, r.GetHeight()));
-    if (ImGui::IsItemActivated()) {
-        grabOffset_.x = io.MousePos.x - panelPos_.x;
-        grabOffset_.y = io.MousePos.y - panelPos_.y;
-    }
-    if (ImGui::IsItemActive()) {
-        panelPos_.x = io.MousePos.x - grabOffset_.x;
-        panelPos_.y = io.MousePos.y - grabOffset_.y;
+    if (!locked_) {
+        if (ImGui::IsItemActivated()) {
+            grabOffset_.x = io.MousePos.x - panelPos_.x;
+            grabOffset_.y = io.MousePos.y - panelPos_.y;
+        }
+        if (ImGui::IsItemActive()) {
+            panelPos_.x = io.MousePos.x - grabOffset_.x;
+            panelPos_.y = io.MousePos.y - grabOffset_.y;
+        }
     }
 
     // Hide triggers on release (like a normal button) so the finger is up
@@ -572,18 +665,47 @@ void Ui::drawFooter(ImDrawList* dl, const ImVec2& pos, float width, float height
     const float fs = 10.5f * s;
     const ImVec2 ts = textSize(buf, fs);
     label(dl, ImVec2(pos.x + 2.0f * s, midY - ts.y * 0.5f), kColDim, buf, fs);
-    const char* hint = "DRAG HEADER  ·  RESIZE CORNER";
+
+    const char* hint = locked_ ? "LOCKED  ·  POSITION FIXED" : "DRAG HEADER  ·  RESIZE CORNER";
     const ImVec2 hs = textSize(hint, fs);
     label(dl, ImVec2(pos.x + width - 2.0f * s - hs.x, midY - hs.y * 0.5f), kColFaint, hint, fs);
+
+    // Live FPS sparkline between the readout and the hint.
+    const float gx = pos.x + 2.0f * s + ts.x + 12.0f * s;
+    const float gW = std::min(140.0f * s,
+                              pos.x + width - 2.0f * s - hs.x - 14.0f * s - gx);
+    const float gH = height * 0.62f;
+    if (gW > 26.0f * s && fpsCount_ > 1) {
+        const float top = midY - gH * 0.5f;
+        const float bot = midY + gH * 0.5f;
+        dl->AddLine(ImVec2(gx, bot), ImVec2(gx + gW, bot), IM_COL32(255, 255, 255, 14), 1.0f);
+        float peak = 60.0f;
+        for (int i = 0; i < fpsCount_; ++i) {
+            const int idx = (fpsHead_ - fpsCount_ + i + kFpsHist * 2) % kFpsHist;
+            peak = std::max(peak, fpsHist_[idx]);
+        }
+        const float stepX = gW / static_cast<float>(kFpsHist - 1);
+        ImVec2 prev(0.0f, 0.0f);
+        for (int i = 0; i < fpsCount_; ++i) {
+            const int idx = (fpsHead_ - fpsCount_ + i + kFpsHist * 2) % kFpsHist;
+            const float t = clampf(fpsHist_[idx] / peak, 0.0f, 1.0f);
+            const ImVec2 p(gx + gW - static_cast<float>(fpsCount_ - 1 - i) * stepX,
+                           bot - t * (bot - top));
+            if (i > 0) dl->AddLine(prev, p, IM_COL32(140, 226, 255, 165), 1.5f * s);
+            prev = p;
+        }
+        dl->AddCircleFilled(prev, 2.2f * s, IM_COL32(170, 238, 255, 235), 12);
+    }
 }
 
-void Ui::drawResizeGrip(ImDrawList* dl, const ImVec2& corner) {
+void Ui::drawResizeGrip(ImDrawList* dl, const ImVec2& corner, bool enabled) {
     const float s = scale_;
+    const ImU32 col = enabled ? IM_COL32(160, 210, 255, 150) : IM_COL32(160, 210, 255, 46);
     for (int i = 0; i < 3; ++i) {
         const float off = (7.0f + static_cast<float>(i) * 5.5f) * s;
         dl->AddLine(ImVec2(corner.x - off, corner.y - 6.0f * s),
                     ImVec2(corner.x - 6.0f * s, corner.y - off),
-                    IM_COL32(160, 210, 255, 150), 1.6f * s);
+                    col, 1.6f * s);
     }
 }
 
@@ -609,6 +731,15 @@ void Ui::drawHiddenWidget(float dt) {
     }
     hiddenPos_.x = clampf(hiddenPos_.x, 0.0f, std::max(0.0f, W - totalW));
     hiddenPos_.y = clampf(hiddenPos_.y, 0.0f, std::max(0.0f, H - totalH));
+
+    // After a drag, glide the logo to the nearest screen edge.
+    if (logoSnap_ && !logoActive_) {
+        approach(hiddenPos_.x, logoSnapX_, 16.0f, dt);
+        if (std::fabs(hiddenPos_.x - logoSnapX_) < 0.25f) {
+            hiddenPos_.x = logoSnapX_;
+            logoSnap_ = false;
+        }
+    }
 
     const float lProg = smooth01(0.45f, 1.0f, hiddenAnim_);
     const float logoScale = lerpf(0.45f, 1.0f, easeOutCubic(lProg));
@@ -672,6 +803,7 @@ void Ui::drawHiddenWidget(float dt) {
             if (ImGui::IsItemActivated()) {
                 logoActive_ = true;
                 logoDragArmed_ = false;
+                logoSnap_ = false;
                 logoPressPos_ = io.MousePos;
                 logoGrabOffset_.x = io.MousePos.x - hiddenPos_.x;
                 logoGrabOffset_.y = io.MousePos.y - hiddenPos_.y;
@@ -697,9 +829,16 @@ void Ui::drawHiddenWidget(float dt) {
                     hidden_ = false;
                     hiddenArm_ = false;
                     logoDragArmed_ = false;
+                    logoSnap_ = false;
                     scrollDragging_ = false;
                     sliderActive_ = false;
                     pressStart_ = ImVec2(-1.0f, -1.0f);
+                    flingVel_ = 0.0f;
+                } else if (logoActive_ && logoDragArmed_) {
+                    logoSnapX_ = (hiddenPos_.x + totalW * 0.5f < W * 0.5f)
+                                     ? 0.0f
+                                     : std::max(0.0f, W - totalW);
+                    logoSnap_ = true;
                 }
                 logoActive_ = false;
                 logoDragArmed_ = false;
@@ -718,6 +857,13 @@ void Ui::draw(float dt) {
     dt = clampf(dt, 0.0f, 0.1f);
     anim_ += dt;
     fps_ = dt > 0.0001f ? fps_ * 0.9f + (1.0f / dt) * 0.1f : fps_;
+    fpsHistTimer_ += dt;
+    if (fpsHistTimer_ >= 0.12f) {
+        fpsHistTimer_ = 0.0f;
+        fpsHist_[fpsHead_] = fps_;
+        fpsHead_ = (fpsHead_ + 1) % kFpsHist;
+        if (fpsCount_ < kFpsHist) ++fpsCount_;
+    }
     if (!visible_) {
         touchValid_ = false;
         return;
@@ -880,6 +1026,18 @@ void Ui::draw(float dt) {
             ImGui::IsMouseHoveringRect(ImVec2(pMin.x, contentTop), ImVec2(pMax.x, contentBottom))) {
             if (io.MouseWheel != 0.0f) {
                 scrollTarget_ = clampf(scrollTarget_ - io.MouseWheel * 52.0f * s, 0.0f, maxScroll);
+                flingVel_ = 0.0f;
+            }
+        }
+        // Inertia after releasing a drag: keep scrolling and decay to rest.
+        if (!scrollDragging_ && std::fabs(flingVel_) > 1.0f) {
+            const float before = scrollTarget_;
+            scrollTarget_ = clampf(scrollTarget_ + flingVel_ * dt, 0.0f, maxScroll);
+            if (scrollTarget_ == before) {
+                flingVel_ = 0.0f;
+            } else {
+                flingVel_ *= std::exp(-3.6f * dt);
+                if (std::fabs(flingVel_) < 12.0f) flingVel_ = 0.0f;
             }
         }
         scrollTarget_ = clampf(scrollTarget_, 0.0f, maxScroll);
@@ -905,9 +1063,13 @@ void Ui::draw(float dt) {
 
         drawFooter(dl, ImVec2(innerX, pMax.y - pad - footerH), innerW, footerH);
 
-        // Blank-area scroll drag
+        // Blank-area scroll drag with release velocity for inertial fling
         const bool mouseDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
         if (!mouseDown) {
+            if (scrollDragging_) {
+                flingVel_ = scrollDragVel_;
+                scrollDragVel_ = 0.0f;
+            }
             scrollDragging_ = false;
             sliderActive_ = false;
             pressStart_ = ImVec2(-1.0f, -1.0f);
@@ -922,24 +1084,36 @@ void Ui::draw(float dt) {
                 const float dy = io.MousePos.y - scrollDragLastY_;
                 scrollDragLastY_ = io.MousePos.y;
                 scrollTarget_ = clampf(scrollTarget_ - dy, 0.0f, maxScroll);
+                // Smoothed vertical velocity in px/s; clamped so a wild swipe
+                // can't launch the list past the end of its own content.
+                const float inst = clampf(-dy / std::max(dt, 0.004f),
+                                          -6000.0f * s, 6000.0f * s);
+                scrollDragVel_ += (inst - scrollDragVel_) * 0.35f;
+                flingVel_ = 0.0f;
             } else if (std::fabs(io.MousePos.y - pressStart_.y) > 4.0f * s) {
                 scrollDragging_ = true;
                 scrollDragLastY_ = io.MousePos.y;
+                scrollDragVel_ = 0.0f;
+                flingVel_ = 0.0f;
             }
         }
 
-        // Resize grip, bottom-right corner
-        drawResizeGrip(dl, pMax);
-        const float grip = 34.0f * s;
-        ImGui::SetCursorScreenPos(ImVec2(pMax.x - grip, pMax.y - grip));
-        ImGui::InvisibleButton("##lm_resize", ImVec2(grip, grip));
-        if (ImGui::IsItemActivated()) {
-            grabOffset_.x = panelSize_.x - io.MousePos.x;
-            grabOffset_.y = panelSize_.y - io.MousePos.y;
-        }
-        if (ImGui::IsItemActive() && panelInteractive) {
-            panelSize_.x = io.MousePos.x + grabOffset_.x;
-            panelSize_.y = io.MousePos.y + grabOffset_.y;
+        // Resize grip, bottom-right corner (disabled while locked)
+        drawResizeGrip(dl, pMax, !locked_);
+        if (!locked_) {
+            const float grip = 34.0f * s;
+            ImGui::SetCursorScreenPos(ImVec2(pMax.x - grip, pMax.y - grip));
+            ImGui::InvisibleButton("##lm_resize", ImVec2(grip, grip));
+            if (ImGui::IsItemActivated()) {
+                grabOffset_.x = panelSize_.x - io.MousePos.x;
+                grabOffset_.y = panelSize_.y - io.MousePos.y;
+            }
+            if (ImGui::IsItemActive() && panelInteractive) {
+                panelSize_.x = io.MousePos.x + grabOffset_.x;
+                panelSize_.y = io.MousePos.y + grabOffset_.y;
+            }
+        } else {
+            grabOffset_ = ImVec2(0.0f, 0.0f);
         }
 
         ImGui::EndDisabled();

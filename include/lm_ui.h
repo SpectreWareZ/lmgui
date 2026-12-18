@@ -52,7 +52,7 @@ private:
     void drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& tab,
                    float scroll, float viewTop, float viewBottom, float dt);
     void drawFooter(ImDrawList* dl, const ImVec2& pos, float width, float height);
-    void drawResizeGrip(ImDrawList* dl, const ImVec2& corner);
+    void drawResizeGrip(ImDrawList* dl, const ImVec2& corner, bool enabled);
     void drawHiddenWidget(float dt);
 
     bool toggleWidget(const char* id, const Rect& r, float anim);
@@ -84,9 +84,22 @@ private:
 
     float appear_ = 0.0f;         // 0 -> 1 fade-in when the overlay appears
     float hideHover_ = 0.0f;      // hide button hover/press animation
+    float lockHover_ = 0.0f;      // lock button hover animation
+    bool locked_ = false;         // panel position/size locked
     float tabSlide_ = 0.0f;       // animated tab index for the sliding pill
     bool  tabSlideInit_ = false;
     ImVec2 hideBtnCenter_{0.0f, 0.0f};
+
+    // Inertial scrolling
+    float scrollDragVel_ = 0.0f;
+    float flingVel_ = 0.0f;
+
+    // FPS sparkline history (ring buffer, sampled every ~0.12 s)
+    static constexpr int kFpsHist = 48;
+    float fpsHist_[kFpsHist] = {};
+    int fpsHead_ = 0;
+    int fpsCount_ = 0;
+    float fpsHistTimer_ = 0.0f;
 
     std::unordered_map<std::string, float> toggleAnim_;
     std::unordered_map<int, float> cardAnim_;
@@ -100,6 +113,8 @@ private:
     bool hiddenArm_ = false;
     bool logoActive_ = false;
     bool logoDragArmed_ = false;
+    bool logoSnap_ = false;
+    float logoSnapX_ = 0.0f;
     ImVec2 logoGrabOffset_{0.0f, 0.0f};
     ImVec2 logoPressPos_{0.0f, 0.0f};
     ImVec2 grabOffset_{0.0f, 0.0f};
