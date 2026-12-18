@@ -6,11 +6,16 @@
 
 namespace lm {
 
+constexpr const char* kLmVersion = "2.1.0";
+constexpr const char* kGameName = "WORLD WAR HEROES";
+constexpr const char* kGameVersion = "1.58.0";
+
 enum class ItemType : int {
     Header = 1,
     Toggle = 2,
     Seekbar = 3,
     Radio = 4,
+    Button = 5,
 };
 
 struct MenuItem {

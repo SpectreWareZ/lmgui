@@ -33,9 +33,24 @@ struct __attribute__((packed)) EspFrame {
     uint32_t magic;
     uint32_t seq;
     uint32_t count;
+    // Packed live info (same 32 bits, no wire-size change):
+    //   high 16 bits = rendered FPS * 64  (0 = unavailable)
+    //   low  16 bits = vertical FOV degrees * 100 (0 = unavailable)
     uint32_t pad;
     EspEntry entries[kMaxEsp];
 };
+
+inline uint32_t PackFrameInfo(float fps, float fovY) {
+    const int fq = fps > 0.5f ? (fps < 1000.0f ? static_cast<int>(fps * 64.0f + 0.5f) : 65535) : 0;
+    const int vq = fovY > 1.0f ? (fovY < 179.0f ? static_cast<int>(fovY * 100.0f + 0.5f) : 17900) : 0;
+    return (static_cast<uint32_t>(fq & 0xffff) << 16) | static_cast<uint32_t>(vq & 0xffff);
+}
+inline float UnpackFrameFps(uint32_t pad) {
+    return static_cast<float>((pad >> 16) & 0xffffu) / 64.0f;
+}
+inline float UnpackFrameFov(uint32_t pad) {
+    return static_cast<float>(pad & 0xffffu) / 100.0f;
+}
 
 struct __attribute__((packed)) ModConfig {
     uint32_t magic;
@@ -46,7 +61,8 @@ struct __attribute__((packed)) ModConfig {
     uint8_t pad0;
     int32_t aimFov;    // half-angle limit is fov/2 degrees
     int32_t aimSmooth; // 1..20 (1 = instant)
-    uint8_t pad[12];
+    uint16_t aimMaxDist; // metres, 0 = unlimited
+    uint8_t pad[10];
 };
 
 static_assert(sizeof(EspEntry) == 56, "EspEntry size");

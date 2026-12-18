@@ -133,3 +133,16 @@ JSON parser if you want external menu configs.
   distance, uses absolute grab-offset dragging, and ignores the tail of the
   click that triggered hiding (hiddenArm_) so a quick release cannot toggle
   the panel back open accidentally.
+
+## v2.1 — game/version header + real HUD (standalone app only)
+
+- Header: `LM PRO 2.1.0` + `WORLD WAR HEROES 1.58.0` (auto-shrinks to clear LIVE/lock/hide).
+- New HUD tab: Game FPS (needs the module-side frame info; shows `--` otherwise),
+  live enemy count from ESP frames, crosshair, version watermark, aim FOV ring.
+- Settings that actually work: UI Scale (70-130%), Panel Opacity (40-100%),
+  Lock Panel, Reset All Settings button.
+- Bridge: 16 ms poll, 4 Hz reconnect in one sleep, reused ESP snapshot buffer,
+  footer shows BRIDGE OFFLINE when the module socket is not connected.
+- Removed placeholder menu entries (recoil, no fog/shake, theme, sound).
+- Manifest: versionCode 9, versionName 2.1.0. Build output: `LMGUI-v2.1.apk`
+  (Download + `/storage/emulated/0/LMGUI/`).

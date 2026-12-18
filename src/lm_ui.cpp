@@ -112,6 +112,20 @@ Ui::Ui(PanelModel model, State state, ConfigSink& sink)
     applyModelDefaults(model_, state_);
 }
 
+float Ui::effScale() const {
+    return clampf(scale_ * uiScale_, 0.6f, 1.6f);
+}
+
+void Ui::resetAllSettings() {
+    for (const auto& tab : model_.tabs) {
+        for (const auto& it : tab.items) {
+            if (it.key.empty()) continue;
+            state_.values[it.key] = it.defValue;
+        }
+    }
+    pushAllToSink(model_, state_, sink_);
+}
+
 void Ui::setVisible(bool v) {
     if (v && !visible_) {
         appear_ = 0.0f;
@@ -192,7 +206,7 @@ bool Ui::toggleWidget(const char* id, const Rect& r, float anim) {
     ImGui::PopID();
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float s = scale_;
+    const float s = effScale();
     const float h = 30.0f * s;
     const float w = 54.0f * s;
     const float x = r.Max.x - w;
@@ -237,7 +251,7 @@ bool Ui::sliderWidget(const char* id, const Rect& r, int lo, int hi, int& value)
     ImGui::PopID();
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float s = scale_;
+    const float s = effScale();
     const float frac = hi > lo ? static_cast<float>(value - lo) / static_cast<float>(hi - lo) : 0.0f;
     const float cy = r.GetCenter().y;
     const float trackH = 6.0f * s;
@@ -268,7 +282,7 @@ int Ui::radioWidget(const char* id, const char* key, const Rect& r,
     changed = false;
     if (opts.empty()) return value;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float s = scale_;
+    const float s = effScale();
     const float rad = 11.0f * s;
     dl->AddRectFilled(r.Min, r.Max, IM_COL32(10, 13, 19, 255), rad);
     dl->AddRect(r.Min, r.Max, IM_COL32(255, 255, 255, 18), rad, 0, 1.0f);
@@ -316,7 +330,7 @@ int Ui::radioWidget(const char* id, const char* key, const Rect& r,
 }
 
 void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height, float dt) {
-    const float s = scale_;
+    const float s = effScale();
     const Rect r(pos, ImVec2(pos.x + width, pos.y + height));
     const float rad = 16.0f * s;
     dl->AddRectFilled(r.Min, r.Max, IM_COL32(19, 24, 34, 255), rad);
@@ -350,11 +364,21 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
     dl->AddCircle(lc, d * 0.5f, IM_COL32(170, 225, 255, 130), 48, 1.5f * s);
 
     const float tx = r.Min.x + pad + d + 12.0f * s;
-    const float titleSize = 22.0f * s;
-    const float subSize = 11.5f * s;
+    float titleSize = 22.0f * s;
+    float subSize = 11.5f * s;
     const float lineGap = 3.0f * s;
-    const ImVec2 ts = textSize(model_.title.c_str(), titleSize);
-    const ImVec2 ss = textSize(model_.subtitle.c_str(), subSize);
+    // Keep the two header lines clear of the LIVE pill/lock/hide cluster.
+    const float textMaxW = std::max(40.0f, width - (pad + d + 12.0f * s) - 172.0f * s);
+    ImVec2 ts = textSize(model_.title.c_str(), titleSize);
+    if (ts.x > textMaxW) {
+        titleSize *= textMaxW / ts.x;
+        ts = textSize(model_.title.c_str(), titleSize);
+    }
+    ImVec2 ss = textSize(model_.subtitle.c_str(), subSize);
+    if (ss.x > textMaxW) {
+        subSize *= textMaxW / ss.x;
+        ss = textSize(model_.subtitle.c_str(), subSize);
+    }
     const float totalH = ts.y + lineGap + ss.y;
     const float ty = r.Min.y + (height - totalH) * 0.5f;
     label(dl, ImVec2(tx, ty), kColText, model_.title.c_str(), titleSize);
@@ -440,6 +464,7 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
     ImGui::SetCursorScreenPos(lockHitRect.Min);
     if (ImGui::InvisibleButton("##lm_lock", ImVec2(lockHit, lockHit))) {
         locked_ = !locked_;
+        state_.values["MENU::LOCK"] = locked_ ? 1 : 0;
         grabOffset_ = ImVec2(0.0f, 0.0f);
     }
 
@@ -484,7 +509,7 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
 }
 
 void Ui::drawTabs(ImDrawList* dl, const ImVec2& pos, float width, float height, float dt) {
-    const float s = scale_;
+    const float s = effScale();
     const int n = static_cast<int>(model_.tabs.size());
     if (n == 0) return;
     const Rect bar(pos, ImVec2(pos.x + width, pos.y + height));
@@ -547,7 +572,7 @@ void Ui::drawTabs(ImDrawList* dl, const ImVec2& pos, float width, float height, 
 
 void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& tab,
                    float scroll, float viewTop, float viewBottom, float dt) {
-    const float s = scale_;
+    const float s = effScale();
     const float cardH = 68.0f * s;
     const float gap = 10.0f * s;
     const float padX = 16.0f * s;
@@ -600,6 +625,30 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
             dl->AddRect(card.Min, card.Max,
                         lerpColor(IM_COL32(255, 255, 255, 20), IM_COL32(150, 215, 255, 96), hov),
                         rad, 0, 1.0f);
+
+            if (it.type == ItemType::Button) {
+                const Rect br(ImVec2(pos.x + padX, top + 11.0f * s),
+                              ImVec2(pos.x + width - padX, bottom - 11.0f * s));
+                ImGui::SetCursorScreenPos(br.Min);
+                ImGui::InvisibleButton("##btn", ImVec2(br.GetWidth(), br.GetHeight()));
+                const bool bHover = ImGui::IsItemHovered();
+                const bool bClick = ImGui::IsItemClicked();
+                dl->AddRectFilled(br.Min, br.Max,
+                                  bHover ? IM_COL32(126, 224, 255, 54) : IM_COL32(126, 224, 255, 24),
+                                  10.0f * s);
+                dl->AddRect(br.Min, br.Max, IM_COL32(160, 224, 255, bHover ? 190 : 110),
+                            10.0f * s, 0, 1.0f);
+                const float bfs = 13.5f * s;
+                const ImVec2 bs = textSize(it.label.c_str(), bfs);
+                label(dl, ImVec2(br.GetCenter().x - bs.x * 0.5f, br.GetCenter().y - bs.y * 0.5f),
+                      kColIceSoft, it.label.c_str(), bfs);
+                if (bClick && it.key == "MENU::RESET") {
+                    resetAllSettings();
+                }
+                ImGui::PopID();
+                cy += cardH + gap;
+                continue;
+            }
 
             int& val = state_.values[it.key];
             if (it.type == ItemType::Toggle) {
@@ -657,7 +706,7 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
 }
 
 void Ui::drawFooter(ImDrawList* dl, const ImVec2& pos, float width, float height) {
-    const float s = scale_;
+    const float s = effScale();
     dl->AddLine(ImVec2(pos.x, pos.y + 1.0f), ImVec2(pos.x + width, pos.y + 1.0f), kColHairline, 1.0f);
     const float midY = pos.y + 1.0f + (height - 1.0f) * 0.5f;
     char buf[64];
@@ -666,7 +715,9 @@ void Ui::drawFooter(ImDrawList* dl, const ImVec2& pos, float width, float height
     const ImVec2 ts = textSize(buf, fs);
     label(dl, ImVec2(pos.x + 2.0f * s, midY - ts.y * 0.5f), kColDim, buf, fs);
 
-    const char* hint = locked_ ? "LOCKED  ·  POSITION FIXED" : "DRAG HEADER  ·  RESIZE CORNER";
+    const char* hint = locked_ ? "LOCKED  ·  POSITION FIXED"
+                              : (bridgeOn_ ? "DRAG HEADER  ·  RESIZE CORNER"
+                                           : "BRIDGE OFFLINE  ·  CHECK MODULE");
     const ImVec2 hs = textSize(hint, fs);
     label(dl, ImVec2(pos.x + width - 2.0f * s - hs.x, midY - hs.y * 0.5f), kColFaint, hint, fs);
 
@@ -699,7 +750,7 @@ void Ui::drawFooter(ImDrawList* dl, const ImVec2& pos, float width, float height
 }
 
 void Ui::drawResizeGrip(ImDrawList* dl, const ImVec2& corner, bool enabled) {
-    const float s = scale_;
+    const float s = effScale();
     const ImU32 col = enabled ? IM_COL32(160, 210, 255, 150) : IM_COL32(160, 210, 255, 46);
     for (int i = 0; i < 3; ++i) {
         const float off = (7.0f + static_cast<float>(i) * 5.5f) * s;
@@ -710,7 +761,7 @@ void Ui::drawResizeGrip(ImDrawList* dl, const ImVec2& corner, bool enabled) {
 }
 
 void Ui::drawHiddenWidget(float dt) {
-    const float s = clampf(scale_, 0.75f, 1.35f);
+    const float s = effScale();
     const ImGuiIO& io = ImGui::GetIO();
     const float W = io.DisplaySize.x;
     const float H = io.DisplaySize.y;
@@ -857,6 +908,20 @@ void Ui::draw(float dt) {
     dt = clampf(dt, 0.0f, 0.1f);
     anim_ += dt;
     fps_ = dt > 0.0001f ? fps_ * 0.9f + (1.0f / dt) * 0.1f : fps_;
+    // Prefer the game's own frame counter over the overlay loop's dt; dt only
+    // says how fast ImGui rendered, not how fast the game did.
+    if (realFps_ > 0.5f) fps_ = realFps_;
+    {
+        auto sval = [this](const char* k, int def) {
+            auto it = state_.values.find(k);
+            return it == state_.values.end() ? def : it->second;
+        };
+        const float targetUi = clampf(static_cast<float>(sval("MENU::SCALE", 100)) / 100.0f, 0.7f, 1.3f);
+        uiScale_ = approach(uiScale_, targetUi, 14.0f, dt);
+        const float targetAlpha = clampf(static_cast<float>(sval("MENU::ALPHA", 92)) / 100.0f, 0.4f, 1.0f);
+        panelOpacity_ = approach(panelOpacity_, targetAlpha, 14.0f, dt);
+        locked_ = sval("MENU::LOCK", 0) != 0;
+    }
     fpsHistTimer_ += dt;
     if (fpsHistTimer_ >= 0.12f) {
         fpsHistTimer_ = 0.0f;
@@ -874,7 +939,7 @@ void Ui::draw(float dt) {
     const float H = io.DisplaySize.y;
     if (W < 32.0f || H < 32.0f) return;
 
-    const float s = clampf(scale_, 0.75f, 1.35f);
+    const float s = effScale();
 
     appear_ = std::min(1.0f, appear_ + dt * 4.5f);
     {
@@ -1119,7 +1184,7 @@ void Ui::draw(float dt) {
         ImGui::EndDisabled();
 
         dl->PopClipRect();
-        applyVtxTransform(dl, vtxStart, panelCenter, panelScale, panelAlpha, shift);
+        applyVtxTransform(dl, vtxStart, panelCenter, panelScale, panelAlpha * panelOpacity_, shift);
         ImGui::End();
 
         // Touch rect from the transformed panel bounds

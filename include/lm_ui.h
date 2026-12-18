@@ -35,6 +35,10 @@ public:
     void toggleVisible() { setVisible(!visible_); }
     void requestScale(float s) { scale_ = s; }
     float scale() const { return scale_; }
+    float effectiveScale() const { return effScale(); }
+    // Real rendered FPS from the game side; 0 = not available.
+    void setRealFps(float fps) { realFps_ = (fps > 0.5f && fps < 1000.0f) ? fps : 0.0f; }
+    void setConnected(bool on) { bridgeOn_ = on; }
 
     PanelModel& model() { return model_; }
     State& state() { return state_; }
@@ -61,6 +65,8 @@ private:
                      int value, bool& changed, float dt);
     void label(ImDrawList* dl, const ImVec2& pos, ImU32 col, const char* text, float size);
     ImVec2 textSize(const char* text, float size);
+    float effScale() const;
+    void resetAllSettings();
 
     PanelModel model_;
     State state_;
@@ -68,11 +74,15 @@ private:
     Textures tex_;
     bool visible_ = true;
     float scale_ = 1.0f;
+    float uiScale_ = 1.0f;        // smoothed MENU::SCALE multiplier
+    float panelOpacity_ = 0.92f;  // smoothed MENU::ALPHA multiplier
+    bool bridgeOn_ = false;
     int activeTab_ = 0;
     float scroll_ = 0.0f;
     float scrollTarget_ = 0.0f;
     float anim_ = 0.0f;
     float fps_ = 0.0f;
+    float realFps_ = 0.0f;
 
     ImVec2 panelPos_{0.0f, 0.0f};
     ImVec2 panelSize_{0.0f, 0.0f};

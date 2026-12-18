@@ -11,6 +11,7 @@ namespace lm {
 
 void DrawEsp(ImDrawList* dl, float width, float height,
              const std::vector<wwh::EspEntry>& entries,
-             const State& st, bool bridgeConnected);
+             const State& st, bool bridgeConnected,
+             float gameFps, float fovYDeg);
 
 } // namespace lm

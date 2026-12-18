@@ -29,6 +29,13 @@ MenuItem slider(const std::string& key, const std::string& label, int lo, int hi
     it.defValue = def;
     return it;
 }
+MenuItem button(const std::string& key, const std::string& label) {
+    MenuItem it;
+    it.type = ItemType::Button;
+    it.key = key;
+    it.label = label;
+    return it;
+}
 MenuItem radio(const std::string& key, const std::string& label, std::vector<std::string> opts, int def = 0) {
     MenuItem it;
     it.type = ItemType::Radio;
@@ -44,8 +51,9 @@ MenuItem radio(const std::string& key, const std::string& label, std::vector<std
 
 PanelModel buildDefaultModel() {
     PanelModel m;
-    m.title = "LM PRO";
-    m.subtitle = "by olivia";
+    m.title = std::string("LM PRO ");
+    m.title += kLmVersion;
+    m.subtitle = std::string(kGameName) + " " + kGameVersion;
 
     Tab combat;
     combat.index = 0;
@@ -54,13 +62,11 @@ PanelModel buildDefaultModel() {
     combat.items = {
         header("AIM ASSIST"),
         toggle("AIM::ENABLE", "Aim Assist", false),
-        toggle("AIM::VISIBLE_ONLY", "Visible Check", true),
         slider("AIM::SMOOTH", "Smooth", 1, 20, 8),
         slider("AIM::FOV", "Field of View", 10, 180, 90),
         radio("AIM::TARGET", "Target Bone", {"Head", "Chest", "Nearest"}, 0),
-        header("RECOIL"),
-        toggle("RECOIL::ENABLE", "No Recoil", false),
-        slider("RECOIL::STRENGTH", "Strength", 0, 100, 75),
+        header("AIM HUD"),
+        toggle("AIM::SHOW_FOV", "Show FOV Circle", true),
     };
 
     Tab visuals;
@@ -69,25 +75,27 @@ PanelModel buildDefaultModel() {
     visuals.icon = "icon_esp.png";
     visuals.items = {
         header("ESP"),
-        toggle("ESP::ENABLE", "ESP Master", false),
+        toggle("ESP::ENABLE", "ESP Master", true),
         toggle("ESP::BOX", "Box", true),
         toggle("ESP::LINE", "Snaplines", false),
         toggle("ESP::NAME", "Name", true),
         toggle("ESP::HEALTH", "Health Bar", true),
-        toggle("ESP::DISTANCE", "Distance", false),
+        toggle("ESP::DISTANCE", "Distance", true),
         slider("ESP::MAX_DIST", "Max Distance", 50, 500, 250),
     };
 
-    Tab memory;
-    memory.index = 2;
-    memory.name = "MEMORY";
-    memory.icon = "icon_mem.png";
-    memory.items = {
-        header("TUNING"),
-        toggle("MEM::NO_FOG", "No Fog", false),
-        toggle("MEM::NO_SHAKE", "No Shake", false),
-        toggle("MEM::FAST_EXIT", "Instant Exit", false),
-        slider("MEM::FOV", "World FOV", 60, 120, 90),
+    Tab hud;
+    hud.index = 2;
+    hud.name = "HUD";
+    hud.icon = "icon_mem.png";
+    hud.items = {
+        header("SCREEN HUD"),
+        toggle("HUD::FPS", "Game FPS", true),
+        toggle("HUD::ENEMIES", "Enemy Count", true),
+        toggle("HUD::CROSSHAIR", "Crosshair", false),
+        toggle("HUD::WATERMARK", "Version Watermark", true),
+        header("PANEL"),
+        toggle("MENU::LOCK", "Lock Panel", false),
     };
 
     Tab settings;
@@ -98,12 +106,13 @@ PanelModel buildDefaultModel() {
         header("MENU"),
         slider("MENU::ALPHA", "Panel Opacity", 40, 100, 92),
         slider("MENU::SCALE", "UI Scale", 70, 130, 100),
-        radio("MENU::THEME", "Theme", {"Cyber", "Midnight", "Emerald"}, 0),
-        toggle("MENU::SOUND", "Click Sound", false),
-        toggle("MENU::HIDE_ICON", "Hide Floating Icon", false),
+        toggle("MENU::LOCK", "Lock Panel", false),
+        button("MENU::RESET", "Reset All Settings"),
+        header("ABOUT"),
+        header(std::string("LM PRO v") + kLmVersion + "  ·  " + kGameName + " " + kGameVersion),
     };
 
-    m.tabs = {std::move(combat), std::move(visuals), std::move(memory), std::move(settings)};
+    m.tabs = {std::move(combat), std::move(visuals), std::move(hud), std::move(settings)};
     return m;
 }
 
@@ -128,7 +137,7 @@ void pushAllToSink(const PanelModel& model, const State& st, ConfigSink& sink) {
                 case ItemType::Toggle: sink.onToggle(it.key, v != 0); break;
                 case ItemType::Seekbar: sink.onSlider(it.key, v); break;
                 case ItemType::Radio: sink.onRadio(it.key, v); break;
-                default: break;
+                default: break; // Header / Button carry no value
             }
         }
     }

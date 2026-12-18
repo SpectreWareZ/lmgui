@@ -1,4 +1,5 @@
 #include "net_client.h"
+#include "diag.h"
 
 #include <android/log.h>
 #include <cerrno>
@@ -90,7 +91,7 @@ NetClient::NetClient() {
     values_["AIM::TARGET"] = 0;
     values_["AIM::FOV"] = 90;
     values_["AIM::SMOOTH"] = 8;
-    values_["AIM::VISIBLE_ONLY"] = 1;
+    values_["AIM::MAX_DIST"] = 300;
     rebuildConfigLocked();
 }
 
@@ -107,6 +108,8 @@ void NetClient::stop() {
     if (!running_.exchange(false)) return;
     if (thread_.joinable()) thread_.join();
     connected_.store(false);
+    realFpsBits_.store(0);
+    fovBits_.store(0);
 }
 
 void NetClient::onConfigChanged(const std::string& key, int value) {
@@ -124,10 +127,11 @@ void NetClient::rebuildConfigLocked() {
     cfg_.magic = wwh::kCfgMagic;
     cfg_.seq = 0;
     cfg_.aimEnable = val("AIM::ENABLE", 0) != 0 ? 1 : 0;
-    cfg_.aimTarget = static_cast<uint8_t>(ClampInt(val("AIM::TARGET", 0), 0, 1));
-    cfg_.aimVisible = val("AIM::VISIBLE_ONLY", 1) != 0 ? 1 : 0;
+    cfg_.aimTarget = static_cast<uint8_t>(ClampInt(val("AIM::TARGET", 0), 0, 2));
+    cfg_.aimVisible = 0;
     cfg_.aimFov = ClampInt(val("AIM::FOV", 90), 5, 180);
     cfg_.aimSmooth = ClampInt(val("AIM::SMOOTH", 8), 1, 20);
+    cfg_.aimMaxDist = static_cast<uint16_t>(ClampInt(val("AIM::MAX_DIST", 300), 0, 2000));
 }
 
 void NetClient::threadLoop() {
@@ -136,23 +140,26 @@ void NetClient::threadLoop() {
             fd_ = ConnectModule();
             if (fd_ < 0) {
                 connected_.store(false);
-                // 200 ms retry: overlay can start before the game module.
-                for (int i = 0; i < 20 && running_.load(); ++i) usleep(10000);
+                realFpsBits_.store(0);
+                fovBits_.store(0);
+                // Retry at 4 Hz: one sleep instead of 20 small wakeups.
+                for (int i = 0; i < 4 && running_.load(); ++i) usleep(50000);
                 continue;
             }
             connected_.store(true);
             dirty_.store(true);
             LOGI("bridge connected");
+            wwh_log("net_client: connected");
         }
 
         // 1) Read one frame if available.
         pollfd pfd{fd_, POLLIN, 0};
-        const int pr = poll(&pfd, 1, 8);
+        const int pr = poll(&pfd, 1, 16);
         if (pr > 0) {
             if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
                 close(fd_);
                 fd_ = -1;
-                connected_.store(false);
+                connected_.store(false); realFpsBits_.store(0);
                 continue;
             }
             if (pfd.revents & POLLIN) {
@@ -161,6 +168,8 @@ void NetClient::threadLoop() {
                     close(fd_);
                     fd_ = -1;
                     connected_.store(false);
+                    realFpsBits_.store(0);
+                    fovBits_.store(0);
                     continue;
                 }
                 const uint32_t count = frame.count > static_cast<uint32_t>(wwh::kMaxEsp)
@@ -171,6 +180,8 @@ void NetClient::threadLoop() {
                     entries_.assign(frame.entries, frame.entries + count);
                     frameSeq_ = frame.seq;
                 }
+                realFpsBits_.store(wwh::PackFrameInfo(wwh::UnpackFrameFps(frame.pad), 0.0f));
+                fovBits_.store(wwh::PackFrameInfo(0.0f, wwh::UnpackFrameFov(frame.pad)));
             }
         }
 
@@ -185,6 +196,8 @@ void NetClient::threadLoop() {
                 close(fd_);
                 fd_ = -1;
                 connected_.store(false);
+                realFpsBits_.store(0);
+                fovBits_.store(0);
             }
         }
     }
@@ -198,6 +211,22 @@ std::vector<wwh::EspEntry> NetClient::snapshot(uint32_t* seqOut) {
     std::lock_guard<std::mutex> lock(frameMutex_);
     if (seqOut) *seqOut = frameSeq_;
     return entries_;
+}
+
+void NetClient::snapshotInto(std::vector<wwh::EspEntry>& out, uint32_t* seqOut) {
+    std::lock_guard<std::mutex> lock(frameMutex_);
+    if (seqOut) *seqOut = frameSeq_;
+    out.assign(entries_.begin(), entries_.end());
+}
+
+float NetClient::realFps() const {
+    const float v = wwh::UnpackFrameFps(realFpsBits_.load());
+    return (v > 0.5f && v < 1000.0f) ? v : 0.0f;
+}
+
+float NetClient::fovY() const {
+    const float v = wwh::UnpackFrameFov(fovBits_.load());
+    return (v > 1.0f && v < 179.0f) ? v : 0.0f;
 }
 
 } // namespace lm

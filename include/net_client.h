@@ -23,7 +23,14 @@ public:
     void onConfigChanged(const std::string& key, int value);
 
     std::vector<wwh::EspEntry> snapshot(uint32_t* seqOut = nullptr);
+    // Zero-copy-friendly variant: reuses the caller's vector capacity.
+    void snapshotInto(std::vector<wwh::EspEntry>& out, uint32_t* seqOut = nullptr);
     bool connected() const { return connected_.load(); }
+    // Rendered FPS reported by the game side (UnityEngine.Time.frameCount).
+    // 0 when the module has not produced a sample yet.
+    float realFps() const;
+    // Vertical FOV reported with the frame; 0 when unavailable.
+    float fovY() const;
 
 private:
     NetClient();
@@ -38,6 +45,8 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<bool> connected_{false};
     std::atomic<bool> dirty_{true};
+    std::atomic<uint32_t> realFpsBits_{0};  // packed fps/fov word from frame.pad
+    std::atomic<uint32_t> fovBits_{0};
     int fd_ = -1;
 
     std::mutex cfgMutex_;

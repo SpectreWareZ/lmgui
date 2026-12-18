@@ -1,6 +1,7 @@
 #include "lm_overlay.h"
 #include "net_client.h"
 #include "esp_draw.h"
+#include "diag.h"
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <android/log.h>
@@ -130,6 +131,7 @@ void Overlay::renderLoop() {
         return;
     }
     if (!initEgl(display, surface, context, window)) {
+        wwh_log("render: EGL init FAILED");
         diagWrite("render:egl_fail\n");
         LM_LOG("EGL init failed");
         running_.store(false);
@@ -138,6 +140,7 @@ void Overlay::renderLoop() {
         return;
     }
     diagWrite("render:egl_ok\n");
+    wwh_log("render: EGL ok w=%d h=%d", ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
 
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -186,6 +189,7 @@ void Overlay::renderLoop() {
     ui_ = std::make_unique<Ui>(buildDefaultModel(), State{}, sink);
 
     if (!ImGui_ImplOpenGL3_Init("#version 300 es")) {
+        wwh_log("render: ImGui GL3 init FAILED");
         diagWrite("render:gl_init_fail\n");
         LM_LOG("ImGui GL3 init failed");
         ImGui::DestroyContext();
@@ -200,9 +204,12 @@ void Overlay::renderLoop() {
         return;
     }
     diagWrite("render:gl_init_ok\n");
+    wwh_log("render: GL init ok");
 
     auto last = std::chrono::steady_clock::now();
     bool firstFrame = true;
+    std::vector<wwh::EspEntry> espScratch;
+    espScratch.reserve(wwh::kMaxEsp);
 
     while (running_.load()) {
         const int cw = ANativeWindow_getWidth(window);
@@ -257,18 +264,23 @@ void Overlay::renderLoop() {
         if (firstFrame) {
             firstFrame = false;
             diagWrite("render:first_frame\n");
+            wwh_log("render: first frame drawn");
         }
         ImGui_ImplOpenGL3_NewFrame();
         ImGui::NewFrame();
 
-        if (ui_) ui_->draw(dt);
+        if (ui_) {
+            ui_->setRealFps(NetClient::Instance().realFps());
+            ui_->setConnected(NetClient::Instance().connected());
+            ui_->draw(dt);
+        }
         {
             ImDrawList* bg = ImGui::GetBackgroundDrawList();
-            uint32_t seq = 0;
-            auto entries = NetClient::Instance().snapshot(&seq);
+            NetClient::Instance().snapshotInto(espScratch);
             if (ui_) {
-                DrawEsp(bg, static_cast<float>(w), static_cast<float>(h), entries,
-                        ui_->state(), NetClient::Instance().connected());
+                DrawEsp(bg, static_cast<float>(w), static_cast<float>(h), espScratch,
+                        ui_->state(), NetClient::Instance().connected(),
+                        NetClient::Instance().realFps(), NetClient::Instance().fovY());
             }
         }
 
@@ -281,6 +293,7 @@ void Overlay::renderLoop() {
         if (!swapped) {
             const EGLint err = eglGetError();
             diagWrite("render:swap_fail\n");
+            wwh_log("render: swap failed 0x%x", static_cast<unsigned>(err));
             LM_LOG("eglSwapBuffers failed: 0x%x", err);
             if (err == EGL_BAD_SURFACE || err == EGL_CONTEXT_LOST || err == EGL_BAD_CONTEXT) {
                 break;
