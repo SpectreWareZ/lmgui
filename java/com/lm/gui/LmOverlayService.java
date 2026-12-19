@@ -27,8 +27,28 @@ public final class LmOverlayService extends Service implements LmBridge {
     private static final int NOTIFY_ID = 4201;
 
     private static final String[] ASSETS = {
-        "logo.png", "header_bg.png", "card_bg.png", "notice_bg.png",
-        "icon_aim.png", "icon_esp.png", "icon_mem.png", "icon_set.png"
+        "logo.png",
+        "header_bg.png",
+        "card_bg.png",
+        "notice_bg.png",
+        "icon_aim.png",
+        "icon_esp.png",
+        "icon_mem.png",
+        "icon_set.png",
+        "icon_target.png",
+        "icon_crosshair.png",
+        "icon_eye.png",
+        "icon_hud.png",
+        "icon_lock.png",
+        "icon_info.png",
+        "icon_radar.png",
+        "icon_shield.png",
+        "icon_health.png",
+        "icon_speed.png",
+        "icon_box.png",
+        "icon_line.png",
+        "icon_dist.png",
+        "icon_skull.png"
     };
 
     private WindowManager windowManager;

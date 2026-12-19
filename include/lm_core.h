@@ -6,7 +6,7 @@
 
 namespace lm {
 
-constexpr const char* kLmVersion = "2.1.2";
+constexpr const char* kLmVersion = "2.2.0";
 constexpr const char* kGameName = "WORLD WAR HEROES";
 constexpr const char* kGameVersion = "1.58.0";
 
@@ -23,6 +23,7 @@ struct MenuItem {
     std::string key;
     std::string label;
     std::string section;
+    std::string icon;   // optional asset name for section headers
     std::vector<std::string> options;
     int  minValue = 0;
     int  maxValue = 100;

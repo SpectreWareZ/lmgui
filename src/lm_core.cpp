@@ -3,10 +3,11 @@
 namespace lm {
 
 namespace {
-MenuItem header(const std::string& text) {
+MenuItem header(const std::string& text, const std::string& icon = std::string()) {
     MenuItem it;
     it.type = ItemType::Header;
     it.label = text;
+    it.icon = icon;
     return it;
 }
 MenuItem toggle(const std::string& key, const std::string& label, bool def = false) {
@@ -58,23 +59,23 @@ PanelModel buildDefaultModel() {
     Tab combat;
     combat.index = 0;
     combat.name = "COMBAT";
-    combat.icon = "icon_aim.png";
+    combat.icon = "icon_target.png";
     combat.items = {
-        header("AIM ASSIST"),
+        header("AIM ASSIST", "icon_target.png"),
         toggle("AIM::ENABLE", "Aim Assist", false),
         slider("AIM::SMOOTH", "Smooth", 1, 20, 8),
         slider("AIM::FOV", "Field of View", 10, 180, 90),
         radio("AIM::TARGET", "Target Bone", {"Head", "Chest", "Nearest"}, 0),
-        header("AIM HUD"),
+        header("AIM HUD", "icon_crosshair.png"),
         toggle("AIM::SHOW_FOV", "Show FOV Circle", true),
     };
 
     Tab visuals;
     visuals.index = 1;
     visuals.name = "VISUALS";
-    visuals.icon = "icon_esp.png";
+    visuals.icon = "icon_eye.png";
     visuals.items = {
-        header("ESP"),
+        header("ESP", "icon_eye.png"),
         toggle("ESP::ENABLE", "ESP Master", true),
         toggle("ESP::BOX", "Box", true),
         toggle("ESP::LINE", "Snaplines", false),
@@ -87,14 +88,14 @@ PanelModel buildDefaultModel() {
     Tab hud;
     hud.index = 2;
     hud.name = "HUD";
-    hud.icon = "icon_mem.png";
+    hud.icon = "icon_hud.png";
     hud.items = {
-        header("SCREEN HUD"),
+        header("SCREEN HUD", "icon_hud.png"),
         toggle("HUD::FPS", "Game FPS", true),
         toggle("HUD::ENEMIES", "Enemy Count", true),
         toggle("HUD::CROSSHAIR", "Crosshair", false),
         toggle("HUD::WATERMARK", "Version Watermark", true),
-        header("PANEL"),
+        header("PANEL", "icon_lock.png"),
         toggle("MENU::LOCK", "Lock Panel", false),
     };
 
@@ -103,12 +104,12 @@ PanelModel buildDefaultModel() {
     settings.name = "SETTINGS";
     settings.icon = "icon_set.png";
     settings.items = {
-        header("MENU"),
+        header("MENU", "icon_set.png"),
         slider("MENU::ALPHA", "Panel Opacity", 40, 100, 92),
         slider("MENU::SCALE", "UI Scale", 70, 130, 100),
         toggle("MENU::LOCK", "Lock Panel", false),
         button("MENU::RESET", "Reset All Settings"),
-        header("ABOUT"),
+        header("ABOUT", "icon_info.png"),
         header(std::string("LM PRO v") + kLmVersion + "  ·  " + kGameName + " " + kGameVersion),
     };
 

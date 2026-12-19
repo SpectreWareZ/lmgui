@@ -16,12 +16,18 @@ struct Rect {
     ImVec2 GetCenter() const { return ImVec2((Min.x + Max.x) * 0.5f, (Min.y + Max.y) * 0.5f); }
 };
 
+enum IconId {
+    IconAim = 0, IconEsp, IconMem, IconSet, IconTarget, IconCrosshair, IconEye, IconHud,
+    IconLock, IconInfo, IconRadar, IconShield, IconHealth, IconSpeed, IconBox, IconLine,
+    IconDist, IconSkull, IconCount
+};
+
 struct Textures {
     unsigned logo = 0;
     unsigned header = 0;
     unsigned card = 0;
     unsigned notice = 0;
-    unsigned icons[4] = {0, 0, 0, 0};
+    unsigned icons[IconCount] = {};
 };
 
 class Ui {

@@ -155,3 +155,15 @@ JSON parser if you want external menu configs.
 - Build note: standalone `liblmgui.so` must be linked with the project's NDK
   toolchain (`-static-libstdc++`, gives `libc.so`, `libm.so`, `libdl.so` in
   DT_NEEDED). A custom link that dropped those erases the app on `System.loadLibrary`.
+
+## v2.2.0 — sharp text/icons + icon pack
+
+- Text: font atlas now rasterises Roboto at every integer 8-38px with
+  Oversample=1/PixelSnap, and `label()`/`textSize()` snap to those exact sizes
+  and round positions to whole pixels (no subpixel blur/resampling).
+- Icons: regenerated all tab/section icons as 256px 4x-supersampled white PNGs;
+  overlay uploads use mipmaps + trilinear minification. Added 14 new icons:
+  target, crosshair, eye, hud, lock, info, radar, shield, health, speed, box,
+  line, dist, skull. Tabs, section headers and control cards now each carry an
+  icon from the set.
+- Generator: `tools/gen_icons.py`. Java hosts load the expanded asset list.

@@ -105,6 +105,56 @@ ImFont* nearestFont(float px) {
     return best;
 }
 
+int iconIndexForName(const std::string& name) {
+    if (name == "icon_aim.png") return IconAim;
+    if (name == "icon_esp.png") return IconEsp;
+    if (name == "icon_mem.png") return IconMem;
+    if (name == "icon_set.png") return IconSet;
+    if (name == "icon_target.png") return IconTarget;
+    if (name == "icon_crosshair.png") return IconCrosshair;
+    if (name == "icon_eye.png") return IconEye;
+    if (name == "icon_hud.png") return IconHud;
+    if (name == "icon_lock.png") return IconLock;
+    if (name == "icon_info.png") return IconInfo;
+    if (name == "icon_radar.png") return IconRadar;
+    if (name == "icon_shield.png") return IconShield;
+    if (name == "icon_health.png") return IconHealth;
+    if (name == "icon_speed.png") return IconSpeed;
+    if (name == "icon_box.png") return IconBox;
+    if (name == "icon_line.png") return IconLine;
+    if (name == "icon_dist.png") return IconDist;
+    if (name == "icon_skull.png") return IconSkull;
+    return -1;
+}
+
+int cardIconIndex(const std::string& key) {
+    if (key == "AIM::ENABLE") return IconTarget;
+    if (key == "AIM::SHOW_FOV") return IconCrosshair;
+    if (key == "AIM::FOV") return IconAim;
+    if (key == "AIM::SMOOTH") return IconSpeed;
+    if (key == "AIM::TARGET") return IconCrosshair;
+    if (key == "ESP::ENABLE") return IconEye;
+    if (key == "ESP::BOX") return IconBox;
+    if (key == "ESP::LINE") return IconLine;
+    if (key == "ESP::NAME") return IconInfo;
+    if (key == "ESP::HEALTH") return IconHealth;
+    if (key == "ESP::DISTANCE") return IconDist;
+    if (key == "ESP::MAX_DIST") return IconRadar;
+    if (key == "HUD::FPS") return IconSpeed;
+    if (key == "HUD::ENEMIES") return IconSkull;
+    if (key == "HUD::CROSSHAIR") return IconCrosshair;
+    if (key == "HUD::WATERMARK") return IconInfo;
+    if (key == "MENU::ALPHA") return IconEye;
+    if (key == "MENU::SCALE") return IconHud;
+    if (key == "MENU::LOCK") return IconLock;
+    if (key == "MENU::RESET") return IconRadar;
+    if (key.rfind("AIM::", 0) == 0) return IconTarget;
+    if (key.rfind("ESP::", 0) == 0) return IconEye;
+    if (key.rfind("HUD::", 0) == 0) return IconHud;
+    if (key.rfind("MENU::", 0) == 0) return IconSet;
+    return -1;
+}
+
 } // namespace
 
 Ui::Ui(PanelModel model, State state, ConfigSink& sink)
@@ -162,9 +212,15 @@ bool loadFonts(float density) {
         if (FILE* f = fopen(p, "rb")) {
             fclose(f);
             bool ok = true;
-            for (int px = 8; px <= 30; ++px) {
+            // Every integer pixel size up to the largest title size. label()
+            // snaps to these exact sizes so glyphs are never resampled.
+            for (int px = 8; px <= 38; ++px) {
+                ImFontConfig cfg;
+                cfg.OversampleH = 1;
+                cfg.OversampleV = 1;
+                cfg.PixelSnapH = true;
                 ImFont* font = io.Fonts->AddFontFromFileTTF(
-                    p, static_cast<float>(px), nullptr, kRanges);
+                    p, static_cast<float>(px), &cfg, kRanges);
                 if (!font) { ok = false; break; }
                 gFonts.push_back(font);
             }
@@ -183,18 +239,21 @@ bool loadFonts(float density) {
 }
 
 void Ui::label(ImDrawList* dl, const ImVec2& pos, ImU32 col, const char* text, float size) {
-    ImFont* f = nearestFont(size);
+    const float px = std::round(size);
+    ImFont* f = nearestFont(px);
+    const ImVec2 snapped(std::floor(pos.x + 0.5f), std::floor(pos.y + 0.5f));
     if (f) {
-        dl->AddText(f, f->FontSize, pos, col, text);
+        dl->AddText(f, f->FontSize, snapped, col, text);
     } else {
-        dl->AddText(ImGui::GetFont(), size, pos, col, text);
+        dl->AddText(ImGui::GetFont(), px, snapped, col, text);
     }
 }
 
 ImVec2 Ui::textSize(const char* text, float size) {
-    ImFont* f = nearestFont(size);
+    const float px = std::round(size);
+    ImFont* f = nearestFont(px);
     if (f) return f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.0f, text);
-    return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    return ImGui::GetFont()->CalcTextSizeA(px, FLT_MAX, 0.0f, text);
 }
 
 bool Ui::toggleWidget(const char* id, const Rect& r, float anim) {
@@ -552,12 +611,13 @@ void Ui::drawTabs(ImDrawList* dl, const ImVec2& pos, float width, float height, 
         const float fs = 12.0f * s;
         const ImVec2 ts = textSize(tab.name.c_str(), fs);
         const float is = 18.0f * s;
-        const bool hasIcon = (i < 4 && tex_.icons[i] != 0);
+        const int tabIcon = iconIndexForName(tab.icon);
+        const bool hasIcon = (tabIcon >= 0 && tex_.icons[tabIcon] != 0);
         const float contentW = (hasIcon ? is + 6.0f * s : 0.0f) + ts.x;
         const float startX = cell.GetCenter().x - contentW * 0.5f;
         const ImU32 textCol = sel ? kColText : (hovered ? kColAccentTxt : kColDim);
         if (hasIcon) {
-            dl->AddImage(toTex(tex_.icons[i]),
+            dl->AddImage(toTex(tex_.icons[tabIcon]),
                          ImVec2(startX, cell.GetCenter().y - is * 0.5f),
                          ImVec2(startX + is, cell.GetCenter().y + is * 0.5f),
                          ImVec2(0, 0), ImVec2(1, 1),
@@ -589,12 +649,25 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                 const float hs = 11.0f * s;
                 const ImVec2 ts = textSize(it.label.c_str(), hs);
                 const float midY = cy + headerH * 0.5f;
-                dl->AddRectFilled(ImVec2(pos.x + 2.0f * s, midY - 7.0f * s),
-                                  ImVec2(pos.x + 5.0f * s, midY + 7.0f * s),
-                                  IM_COL32(126, 224, 255, 220), 1.5f * s);
-                label(dl, ImVec2(pos.x + 12.0f * s, midY - ts.y * 0.5f), kColAccentTxt,
+                const int hidx = iconIndexForName(it.icon);
+                const bool hasHIcon = (hidx >= 0 && tex_.icons[hidx] != 0);
+                float hx = pos.x + 12.0f * s;
+                const float hIconSize = 15.0f * s;
+                if (hasHIcon) {
+                    hx = pos.x + 2.0f * s;
+                    dl->AddImage(toTex(tex_.icons[hidx]),
+                                 ImVec2(hx, midY - hIconSize * 0.5f),
+                                 ImVec2(hx + hIconSize, midY + hIconSize * 0.5f),
+                                 ImVec2(0, 0), ImVec2(1, 1), IM_COL32(206, 240, 255, 240));
+                    hx += hIconSize + 7.0f * s;
+                } else {
+                    dl->AddRectFilled(ImVec2(pos.x + 2.0f * s, midY - 7.0f * s),
+                                      ImVec2(pos.x + 5.0f * s, midY + 7.0f * s),
+                                      IM_COL32(126, 224, 255, 220), 1.5f * s);
+                }
+                label(dl, ImVec2(hx, midY - ts.y * 0.5f), kColAccentTxt,
                       it.label.c_str(), hs);
-                const float lineX = pos.x + 12.0f * s + ts.x + 10.0f * s;
+                const float lineX = hx + ts.x + 10.0f * s;
                 if (lineX < pos.x + width - 4.0f * s) {
                     dl->AddLine(ImVec2(lineX, midY), ImVec2(pos.x + width, midY), kColHairline, 1.0f);
                 }
@@ -626,8 +699,23 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                         lerpColor(IM_COL32(255, 255, 255, 20), IM_COL32(150, 215, 255, 96), hov),
                         rad, 0, 1.0f);
 
+            const int cIcon = cardIconIndex(it.key);
+            const bool hasCIcon = (cIcon >= 0 && tex_.icons[cIcon] != 0);
+            const float iconW = 18.0f * s;
+            const float iconLead = hasCIcon ? iconW + 8.0f * s : 0.0f;
+            if (hasCIcon) {
+                float iconY = top + 10.0f * s;
+                if (it.type == ItemType::Toggle) iconY = top + (cardH - iconW) * 0.5f;
+                if (it.type == ItemType::Button) iconY = top + (cardH - iconW) * 0.5f;
+                dl->AddImage(toTex(tex_.icons[cIcon]),
+                             ImVec2(pos.x + padX, iconY),
+                             ImVec2(pos.x + padX + iconW, iconY + iconW),
+                             ImVec2(0, 0), ImVec2(1, 1),
+                             IM_COL32(190, 230, 255, 215));
+            }
+
             if (it.type == ItemType::Button) {
-                const Rect br(ImVec2(pos.x + padX, top + 11.0f * s),
+                const Rect br(ImVec2(pos.x + padX + iconLead, top + 11.0f * s),
                               ImVec2(pos.x + width - padX, bottom - 11.0f * s));
                 ImGui::SetCursorScreenPos(br.Min);
                 ImGui::InvisibleButton("##btn", ImVec2(br.GetWidth(), br.GetHeight()));
@@ -660,7 +748,7 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                                       IM_COL32(126, 224, 255, static_cast<int>(200.0f * anim)), 1.5f * s);
                 }
                 const ImVec2 ls = textSize(it.label.c_str(), labelFs);
-                label(dl, ImVec2(pos.x + padX, card.Min.y + (cardH - ls.y) * 0.5f),
+                label(dl, ImVec2(pos.x + padX + iconLead, card.Min.y + (cardH - ls.y) * 0.5f),
                       kColText, it.label.c_str(), labelFs);
                 const Rect right(ImVec2(pos.x + width - padX - 54.0f * s, card.Min.y),
                                  ImVec2(pos.x + width - padX, card.Max.y));
@@ -671,7 +759,7 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
             } else if (it.type == ItemType::Seekbar) {
                 const ImVec2 ls = textSize(it.label.c_str(), labelFs);
                 const float labelY = card.Min.y + 11.0f * s;
-                label(dl, ImVec2(pos.x + padX, labelY), kColText, it.label.c_str(), labelFs);
+                label(dl, ImVec2(pos.x + padX + iconLead, labelY), kColText, it.label.c_str(), labelFs);
                 char buf[24];
                 std::snprintf(buf, sizeof(buf), "%d", val);
                 const ImVec2 vs = textSize(buf, valueFs);
@@ -689,7 +777,7 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                     sink_.onSlider(it.key, val);
                 }
             } else if (it.type == ItemType::Radio) {
-                label(dl, ImVec2(pos.x + padX, card.Min.y + 9.0f * s), kColText, it.label.c_str(), labelFs);
+                label(dl, ImVec2(pos.x + padX + iconLead, card.Min.y + 9.0f * s), kColText, it.label.c_str(), labelFs);
                 const Rect rr(ImVec2(pos.x + padX, card.Min.y + 33.0f * s),
                               ImVec2(card.Max.x - padX, card.Max.y - 9.0f * s));
                 bool changed = false;
