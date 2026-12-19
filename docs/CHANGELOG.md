@@ -123,3 +123,20 @@ All notable changes, newest last.
   app internal files), plus existing UI Scale/Lock/Theme.
 - Status bar: pulsing dot + FPS + sparkline on the left; LINK and MOD status
   with indicator animation on the right.
+
+## v2.6.0 — RYZO-style layout (Lime theme default)
+
+- New vertical icon rail on the left (like the RYZO/WindUI reference): 5 round
+  tab buttons with Lucide icons + labels, active tab filled in theme accent,
+  smooth select/hover animation. Tabs: COMBAT, VISUALS, HUD, STYLE, SETTINGS.
+- New STYLE tab holds Theme, Custom Accent, Effects quality and Save/Load
+  Theme Preset; SETTINGS keeps Window Transparency, UI Scale, Lock, Reset,
+  About. All previous settings and features retained.
+- Lime theme added as default: bright lime accent, dark green-slate glass,
+  green border/glow, inspired by the RYZO MODS reference. Ice and the other
+  six themes remain selectable.
+- Toggles redesigned as square checkboxes on the left (check mark + glow);
+  section headers as bright accent pills with dark text; primary buttons as
+  filled accent pills with hover/press feedback. Cards are flatter/cleaner.
+- Default panel size widened to 680x560 for the reference landscape feel;
+  resizable/draggable/lockable as before.

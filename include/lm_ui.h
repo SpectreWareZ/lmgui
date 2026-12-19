@@ -137,6 +137,8 @@ private:
     std::unordered_map<std::string, float> sliderAnim_;
     std::unordered_map<std::string, float> buttonHover_;
     std::unordered_map<std::string, float> buttonPress_;
+    std::unordered_map<int, float> tabAnim_;
+    std::unordered_map<int, float> tabHover_;
 
     // hidden panel state: hidden_ is the target, hiddenAnim_ the eased blend
     bool hidden_ = false;

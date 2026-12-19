@@ -85,8 +85,11 @@ host, or replace it with a JSON loader.
   `AddMouseButtonEvent`.
 - Text: Roboto rasterised at every integer 8–38px, pixel-snapped to whole
   pixels. Icons: Lucide 128px white, mipmapped/trilinear in GL.
-- Themes: `MENU::THEME` switches between Ice, Emerald, Violet, Sunset, Rose,
-  Gold and Mono; `MENU::ACCENT_CUSTOM` + RGB sliders override the accent.
+- Layout: vertical Lucide icon rail (COMBAT/VISUALS/HUD/STYLE/SETTINGS),
+  lime default theme in the RYZO style, flat cards, square checkbox toggles,
+  accent-pill section headers and filled accent buttons.
+- Themes: `MENU::THEME` switches between Lime, Ice, Emerald, Violet, Sunset,
+  Rose, Gold and Mono; `MENU::ACCENT_CUSTOM` + RGB sliders override the accent.
 - Background: layered aurora, thin drifting light lines, floating particles,
   parallax, ambient glow and glass depth; capped by `MENU::BG_QUALITY` and
   `MENU::ANIM_QUALITY` (no blur pass, no per-frame allocation).

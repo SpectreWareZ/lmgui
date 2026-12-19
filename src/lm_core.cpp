@@ -99,21 +99,19 @@ PanelModel buildDefaultModel() {
         toggle("MENU::LOCK", "Lock Panel", false),
     };
 
-    Tab settings;
-    settings.index = 3;
-    settings.name = "SETTINGS";
-    settings.icon = "icon_set.png";
-    settings.items = {
-        header("MENU", "icon_set.png"),
-        slider("MENU::ALPHA", "Window Transparency", 40, 100, 92),
-        slider("MENU::SCALE", "UI Scale", 70, 130, 100),
-        radio("MENU::THEME", "Theme", {"Ice", "Emerald", "Violet", "Sunset", "Rose", "Gold", "Mono"}, 0),
-        toggle("MENU::LOCK", "Lock Panel", false),
+    Tab style;
+    style.index = 3;
+    style.name = "STYLE";
+    style.icon = "icon_palette.png";
+    style.items = {
+        header("THEME", "icon_palette.png"),
+        radio("MENU::THEME", "Theme",
+              {"Lime", "Ice", "Emerald", "Violet", "Sunset", "Rose", "Gold", "Mono"}, 0),
         header("ACCENT", "icon_palette.png"),
         toggle("MENU::ACCENT_CUSTOM", "Custom Accent", false),
-        slider("MENU::ACCENT_R", "Accent Red", 0, 255, 126),
-        slider("MENU::ACCENT_G", "Accent Green", 0, 255, 224),
-        slider("MENU::ACCENT_B", "Accent Blue", 0, 255, 255),
+        slider("MENU::ACCENT_R", "Accent Red", 0, 255, 163),
+        slider("MENU::ACCENT_G", "Accent Green", 0, 255, 255),
+        slider("MENU::ACCENT_B", "Accent Blue", 0, 255, 27),
         header("EFFECTS", "icon_sparkles.png"),
         toggle("MENU::BG_ANIM", "Animated Background", true),
         slider("MENU::BG_SPEED", "Background Speed", 0, 100, 55),
@@ -122,12 +120,24 @@ PanelModel buildDefaultModel() {
         header("PRESET", "icon_save.png"),
         button("MENU::SAVE_PRESET", "Save Theme Preset"),
         button("MENU::LOAD_PRESET", "Load Theme Preset"),
+    };
+
+    Tab settings;
+    settings.index = 4;
+    settings.name = "SETTINGS";
+    settings.icon = "icon_set.png";
+    settings.items = {
+        header("WINDOW", "icon_hud.png"),
+        slider("MENU::ALPHA", "Window Transparency", 40, 100, 92),
+        slider("MENU::SCALE", "UI Scale", 70, 130, 100),
+        toggle("MENU::LOCK", "Lock Panel", false),
         button("MENU::RESET", "Reset All Settings"),
         header("ABOUT", "icon_info.png"),
         header(std::string("LM PRO v") + kLmVersion + "  ·  " + kGameName + " " + kGameVersion),
     };
 
-    m.tabs = {std::move(combat), std::move(visuals), std::move(hud), std::move(settings)};
+    m.tabs = {std::move(combat), std::move(visuals), std::move(hud), std::move(style),
+              std::move(settings)};
     return m;
 }
 
