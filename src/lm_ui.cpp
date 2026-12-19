@@ -202,6 +202,11 @@ float itemHeight(const MenuItem& it, float s) {
     return 68.0f * s;
 }
 
+bool simpleModeOn(const State& st) {
+    auto it = st.values.find("MENU::SIMPLE_UI");
+    return it == st.values.end() || it->second != 0;
+}
+
 void fadeVtx(ImDrawList* dl, int start, float alpha) {
     if (!dl) return;
     for (int i = start; i < dl->VtxBuffer.Size; ++i) {
@@ -253,6 +258,7 @@ std::string cardIconName(const std::string& key) {
     if (key == "MENU::ACCENT_COLOR") return std::string();
     if (key == "MENU::SAVE_PRESET") return "icon_save.png";
     if (key == "MENU::LOAD_PRESET") return "icon_folder.png";
+    if (key == "MENU::SIMPLE_UI") return "icon_check.png";
     if (key.rfind("AIM::", 0) == 0) return "icon_target.png";
     if (key.rfind("ESP::", 0) == 0) return "icon_eye.png";
     if (key.rfind("HUD::", 0) == 0) return "icon_hud.png";
@@ -1023,8 +1029,10 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
     const float valueFs = 14.0f * s;
     float cy = pos.y - scroll;
 
+    const bool simpleMode = simpleModeOn(state_);
     for (size_t idx = 0; idx < tab.items.size(); ++idx) {
         const MenuItem& it = tab.items[idx];
+        if (it.advanced && simpleMode) continue;
         if (it.type == ItemType::Header) {
             const float top = cy, bottom = cy + headerH;
             if (bottom > viewTop && top < viewBottom) {
@@ -1810,7 +1818,9 @@ void Ui::draw(float dt) {
         float contentH = 0.0f;
         if (activeTab_ >= 0 && activeTab_ < static_cast<int>(model_.tabs.size())) {
             const Tab& tab = model_.tabs[activeTab_];
+            const bool simple = simpleModeOn(state_);
             for (const auto& it : tab.items) {
+                if (it.advanced && simple) continue;
                 contentH += itemHeight(it, s) + 10.0f * s;
             }
             contentH += 14.0f * s;

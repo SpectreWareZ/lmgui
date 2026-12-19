@@ -6,7 +6,7 @@
 
 namespace lm {
 
-constexpr const char* kLmVersion = "2.7.0";
+constexpr const char* kLmVersion = "2.7.1";
 constexpr const char* kGameName = "WORLD WAR HEROES";
 constexpr const char* kGameVersion = "1.58.0";
 
@@ -26,6 +26,7 @@ struct MenuItem {
     std::string section;
     std::string icon;   // optional asset name for section headers
     std::string description; // optional secondary line under a toggle
+    bool advanced = false;   // hidden while Simple Mode is on
     std::vector<std::string> options;
     int  minValue = 0;
     int  maxValue = 100;

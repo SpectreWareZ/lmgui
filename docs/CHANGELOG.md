@@ -184,3 +184,12 @@ All notable changes, newest last.
   radioWidget/drawHexKeypad/drawResizeGrip/Ui::draw), include/lm_ui.h,
   include/lm_core.h, src/lm_core.cpp, src/esp_draw.cpp,
   app/src/main/assets/lm/logo.png, app manifest.
+
+## v2.7.1 — Simple Mode (easy use)
+
+- Added `Simple Mode` (default ON) in Settings with description. When on, the
+  STYLE tab shows only the Theme selector; accent/custom-color/effects/preset
+  controls are hidden but preserved. Turn Simple Mode off to reveal all
+  advanced settings again. Nothing was deleted.
+- Simple Mode toggle is also saved in presets; all existing keys and defaults
+  remain intact. Added `MenuItem::advanced` and `adv()` helper.

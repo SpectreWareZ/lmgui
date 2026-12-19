@@ -50,6 +50,10 @@ MenuItem button(const std::string& key, const std::string& label) {
     it.label = label;
     return it;
 }
+MenuItem adv(MenuItem it) {
+    it.advanced = true;
+    return it;
+}
 MenuItem radio(const std::string& key, const std::string& label, std::vector<std::string> opts, int def = 0) {
     MenuItem it;
     it.type = ItemType::Radio;
@@ -120,21 +124,21 @@ PanelModel buildDefaultModel() {
         header("THEME", "icon_layers.png"),
         radio("MENU::THEME", "Theme",
               {"Lime", "Ice", "Emerald", "Violet", "Sunset", "Rose", "Gold", "Mono"}, 0),
-        header("ACCENT", "icon_palette.png"),
-        toggleDesc("MENU::ACCENT_CUSTOM", "Custom Accent",
-                   "Use your own accent instead of the theme color", false),
-        colorPicker("MENU::ACCENT_COLOR", "Accent Color"),
-        slider("MENU::ACCENT_R", "Accent Red", 0, 255, 163),
-        slider("MENU::ACCENT_G", "Accent Green", 0, 255, 255),
-        slider("MENU::ACCENT_B", "Accent Blue", 0, 255, 27),
-        header("EFFECTS", "icon_sparkles.png"),
-        toggle("MENU::BG_ANIM", "Animated Background", true),
-        slider("MENU::BG_SPEED", "Background Speed", 0, 100, 55),
-        radio("MENU::ANIM_QUALITY", "Animation Quality", {"Low", "Medium", "High"}, 2),
-        radio("MENU::BG_QUALITY", "Background Effects", {"Off", "Low", "Medium", "High"}, 3),
-        header("PRESET", "icon_file.png"),
-        button("MENU::SAVE_PRESET", "Save Theme Preset"),
-        button("MENU::LOAD_PRESET", "Load Theme Preset"),
+        adv(header("ACCENT", "icon_palette.png")),
+        adv(toggleDesc("MENU::ACCENT_CUSTOM", "Custom Accent",
+                       "Use your own accent instead of the theme color", false)),
+        adv(colorPicker("MENU::ACCENT_COLOR", "Accent Color")),
+        adv(slider("MENU::ACCENT_R", "Accent Red", 0, 255, 163)),
+        adv(slider("MENU::ACCENT_G", "Accent Green", 0, 255, 255)),
+        adv(slider("MENU::ACCENT_B", "Accent Blue", 0, 255, 27)),
+        adv(header("EFFECTS", "icon_sparkles.png")),
+        adv(toggle("MENU::BG_ANIM", "Animated Background", true)),
+        adv(slider("MENU::BG_SPEED", "Background Speed", 0, 100, 55)),
+        adv(radio("MENU::ANIM_QUALITY", "Animation Quality", {"Low", "Medium", "High"}, 2)),
+        adv(radio("MENU::BG_QUALITY", "Background Effects", {"Off", "Low", "Medium", "High"}, 3)),
+        adv(header("PRESET", "icon_file.png")),
+        adv(button("MENU::SAVE_PRESET", "Save Theme Preset")),
+        adv(button("MENU::LOAD_PRESET", "Load Theme Preset")),
     };
 
     Tab settings;
@@ -143,6 +147,8 @@ PanelModel buildDefaultModel() {
     settings.icon = "icon_set.png";
     settings.items = {
         header("WINDOW", "icon_hud.png"),
+        toggleDesc("MENU::SIMPLE_UI", "Simple Mode",
+                   "Show only the controls you need every day", true),
         slider("MENU::ALPHA", "Window Transparency", 40, 100, 92),
         slider("MENU::SCALE", "UI Scale", 70, 130, 100),
         toggle("MENU::LOCK", "Lock Panel", false),
