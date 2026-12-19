@@ -10,6 +10,8 @@ BT=/root/android-sdk/build-tools/36.0.0
 SRC=/data/data/ai.antigem/files/home/lmgui
 B=/tmp/lmapk
 
+APP_VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/src/main/AndroidManifest.xml | head -1)
+APP_VERSION=${APP_VERSION:-dev}
 rm -rf $B && mkdir -p $B/obj $B/lib/arm64-v8a $B/classes $B/dex
 cd $SRC
 FLAGS="-std=c++17 -O1 -fPIC -Iinclude -Ithird_party/imgui -Ithird_party/imgui/backends"
@@ -30,7 +32,7 @@ zip -q -j base.apk dex/classes.dex
 zip -q -r base.apk lib
 $BT/apksigner sign --ks /storage/emulated/0/LMGUI/key.jks --ks-key-alias lmgui \
     --ks-pass pass:lmgui123 --key-pass pass:lmgui123 --out final.apk base.apk
-cp final.apk /storage/emulated/0/Download/LMGUI-v2.apk
+cp final.apk "/storage/emulated/0/Download/LMGUI-v${APP_VERSION}.apk"
 echo "apk shipped"
 
 cd /storage/emulated/0/LMGUI/ingame

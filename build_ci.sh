@@ -11,6 +11,9 @@ AJ="$SDK/platforms/android-36/android.jar"
 export PATH="$NDK:$BT:$PATH"
 
 CXX=aarch64-linux-android24-clang++
+APP_VERSION="${APP_VERSION:-$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/src/main/AndroidManifest.xml | head -1)}"
+APP_VERSION="${APP_VERSION:-dev}"
+APK_NAME="LMGUI-v${APP_VERSION}.apk"
 B="$RUNNER_TEMP/lmbuild"
 rm -rf "$B"
 mkdir -p "$B/obj" "$B/lib/arm64-v8a" "$B/classes" "$B/dex" "$B/res" dist
@@ -39,13 +42,14 @@ aapt2 link -o "$B/base.apk" -I "$AJ" --manifest app/src/main/AndroidManifest.xml
 if [ -n "${KEYSTORE:-}" ] && [ -f "${KEYSTORE:-}" ]; then
   apksigner sign --ks "$KEYSTORE" --ks-key-alias "${KEY_ALIAS:-lmgui}" \
     --ks-pass "pass:${KEYSTORE_PASS:-lmgui123}" --key-pass "pass:${KEYSTORE_PASS:-lmgui123}" \
-    --out dist/LMGUI-v2.apk "$B/base.apk"
+    --out "dist/${APK_NAME}" "$B/base.apk"
 else
   echo "::warning::no keystore supplied, shipping unsigned APK"
-  cp "$B/base.apk" dist/LMGUI-v2.apk
+  cp "$B/base.apk" "dist/${APK_NAME}"
 fi
 
 # ---------- in-game libmain.so ----------
 ( cd ingame && CXX="$CXX" bash build.sh )
 cp ingame/libmain.so dist/libmain.so
+echo "APK: dist/${APK_NAME}"
 ls -la dist

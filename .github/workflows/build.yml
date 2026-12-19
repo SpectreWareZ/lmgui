@@ -37,8 +37,15 @@ jobs:
             echo "KEYSTORE=$PWD/ci/lmgui.jks" >> "$GITHUB_ENV"
           fi
 
+      - name: Resolve app version
+        id: version
+        run: |
+          V=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/src/main/AndroidManifest.xml | head -1)
+          echo "app=${V:-dev}" >> "$GITHUB_OUTPUT"
+
       - name: Build APK and libmain.so
         env:
+          APP_VERSION: ${{ steps.version.outputs.app }}
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: bash build_ci.sh
@@ -47,7 +54,7 @@ jobs:
         with:
           name: lmgui-build
           path: |
-            dist/LMGUI-v2.apk
+            dist/LMGUI-v*.apk
             dist/libmain.so
 
       - name: Publish release
@@ -56,5 +63,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="build-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" dist/LMGUI-v2.apk dist/libmain.so \
-            --title "LMGUI $TAG" --notes "Automated build from ${GITHUB_SHA::7}"
+          VERSION="${{ steps.version.outputs.app }}"
+          gh release create "$TAG" dist/LMGUI-v*.apk dist/libmain.so \
+            --title "LMGUI v${VERSION} (build-${GITHUB_RUN_NUMBER})" \
+            --notes "Automated build from ${GITHUB_SHA::7}. Asset: LMGUI-v${VERSION}.apk"
