@@ -140,3 +140,9 @@ All notable changes, newest last.
   filled accent pills with hover/press feedback. Cards are flatter/cleaner.
 - Default panel size widened to 680x560 for the reference landscape feel;
   resizable/draggable/lockable as before.
+
+## v2.6.1 — border cleanup
+
+- Removed the ambient accent glow outside the panel window.
+- Removed the accent-coloured edge-glow border; the panel now uses a plain
+  subtle 1px neutral border (white 10%) with the dark shadow kept for depth.

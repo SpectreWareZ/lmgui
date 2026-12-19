@@ -1336,18 +1336,6 @@ void Ui::draw(float dt) {
                            panelCenter.y + (pMax.y - panelCenter.y) * panelScale + shift.y);
 
         ImDrawList* bg = ImGui::GetBackgroundDrawList();
-        if (bgQuality_ > 0 && panelAlpha > 0.02f) {
-            const float gp = 0.5f + 0.5f * std::sin(anim_ * 0.7f);
-            const float gs = std::max(0.2f, panelScale);
-            bg->AddRectFilled(ImVec2(tpMin.x - 22.0f * s * gs, tpMin.y - 18.0f * s * gs),
-                              ImVec2(tpMax.x + 22.0f * s * gs, tpMax.y + 22.0f * s * gs),
-                              withA(gTheme.accent, static_cast<int>((5.0f + 4.0f * gp) * panelAlpha)),
-                              36.0f * s * gs);
-            bg->AddRectFilled(ImVec2(tpMin.x - 11.0f * s * gs, tpMin.y - 9.0f * s * gs),
-                              ImVec2(tpMax.x + 11.0f * s * gs, tpMax.y + 11.0f * s * gs),
-                              withA(gTheme.accent, static_cast<int>((9.0f + 6.0f * gp) * panelAlpha)),
-                              29.0f * s * gs);
-        }
         {
             const int sa = static_cast<int>(72.0f * panelAlpha);
             if (sa > 0) {
@@ -1493,7 +1481,7 @@ void Ui::draw(float dt) {
                                         IM_COL32(255, 255, 255, 70), IM_COL32(255, 255, 255, 0));
         }
         // Thin accent edge + white inner hairline + soft inner shadow.
-        dl->AddRect(pMin, pMax, withA(gTheme.accent, 64), rr, 0, 1.1f);
+        dl->AddRect(pMin, pMax, IM_COL32(255, 255, 255, 26), rr, 0, 1.0f);
         dl->AddRect(ImVec2(pMin.x + 1.6f * s, pMin.y + 1.6f * s),
                     ImVec2(pMax.x - 1.6f * s, pMax.y - 1.6f * s),
                     IM_COL32(255, 255, 255, 12), rr - 1.6f * s, 0, 1.0f);
