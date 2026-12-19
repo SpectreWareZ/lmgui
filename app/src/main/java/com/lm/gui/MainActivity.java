@@ -39,10 +39,14 @@ public final class MainActivity extends Activity implements LmBridge {
         @Override
         public void surfaceCreated(SurfaceHolder holder) {
             try {
+                Diag.d("surfaceCreated:enter");
                 LmNative.nativeSetBridge(MainActivity.this);
-                LmNative.nativeSetDiagFd(Diag.openCrashFd(getApplicationContext()));
-                LmNative.nativeStart(holder.getSurface(),
+                int fd = Diag.openCrashFd(getApplicationContext());
+                Diag.d("surfaceCreated:crash_fd=" + fd);
+                LmNative.nativeSetDiagFd(fd);
+                boolean started = LmNative.nativeStart(holder.getSurface(),
                         getResources().getDisplayMetrics().density);
+                Diag.d("surfaceCreated:nativeStart=" + started);
                 for (String name : ASSETS) {
                     try (InputStream in = getAssets().open("lm/" + name)) {
                         Bitmap bmp = BitmapFactory.decodeStream(in);
@@ -59,6 +63,7 @@ public final class MainActivity extends Activity implements LmBridge {
                     }
                 }
             } catch (Throwable t) {
+                Diag.d("surfaceCreated:FATAL " + Log.getStackTraceString(t));
                 Log.e("LMGUI", "surfaceCreated failed", t);
             }
         }
@@ -68,6 +73,7 @@ public final class MainActivity extends Activity implements LmBridge {
 
         @Override
         public void surfaceDestroyed(SurfaceHolder holder) {
+            Diag.d("surfaceDestroyed");
             try { LmNative.nativeStop(); } catch (Throwable ignored) {}
         }
 
@@ -96,6 +102,7 @@ public final class MainActivity extends Activity implements LmBridge {
     protected void onCreate(Bundle savedInstanceState) {
         Diag.init(getApplicationContext());
         Diag.installUncaughtHandler();
+        Diag.d("MainActivity onCreate");
         super.onCreate(savedInstanceState);
         try {
             requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -105,8 +112,10 @@ public final class MainActivity extends Activity implements LmBridge {
             panelView = new PanelView(this);
             panelView.setBackgroundColor(0xFF070B14);
             setContentView(panelView);
+            Diag.d("MainActivity content set");
             hideSystemBars();
         } catch (Throwable t) {
+            Diag.d("MainActivity onCreate FATAL " + Log.getStackTraceString(t));
             TextView tv = new TextView(this);
             tv.setText("LM GUI failed to start:\n\n" + Log.getStackTraceString(t));
             tv.setTextColor(Color.WHITE);

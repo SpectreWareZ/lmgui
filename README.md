@@ -146,3 +146,12 @@ JSON parser if you want external menu configs.
 - Removed placeholder menu entries (recoil, no fog/shake, theme, sound).
 - Manifest: versionCode 9, versionName 2.1.0. Build output: `LMGUI-v2.1.apk`
   (Download + `/storage/emulated/0/LMGUI/`).
+
+## v2.1.2 — crash diagnostics + build note
+
+- Added breadcrumbs in `MainActivity`/`Diag` writing to
+  `/storage/emulated/0/Android/media/com.lm.gui/lmgui/lmgui_diag.txt` and a native
+  crash fd (`lmgui_crash.txt`) instead of relying on logcat.
+- Build note: standalone `liblmgui.so` must be linked with the project's NDK
+  toolchain (`-static-libstdc++`, gives `libc.so`, `libm.so`, `libdl.so` in
+  DT_NEEDED). A custom link that dropped those erases the app on `System.loadLibrary`.

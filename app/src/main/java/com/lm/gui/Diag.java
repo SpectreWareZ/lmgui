@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
 import java.io.File;
@@ -19,13 +20,20 @@ final class Diag {
     private static ContentResolver resolver;
     private static Uri uri;
     private static File fallbackFile;
+    private static File mediaLogFile;
     private static final StringBuilder buffer = new StringBuilder();
 
     private Diag() {}
 
     static synchronized void init(Context ctx) {
-        if (uri != null || fallbackFile != null) return;
+        if (uri != null || fallbackFile != null || mediaLogFile != null) return;
         try {
+            File[] mediaDirs = ctx.getExternalMediaDirs();
+            if (mediaDirs != null && mediaDirs.length > 0 && mediaDirs[0] != null) {
+                File dir = new File(mediaDirs[0], "lmgui");
+                if (!dir.exists()) dir.mkdirs();
+                mediaLogFile = new File(dir, "lmgui_diag.txt");
+            }
             resolver = ctx.getContentResolver();
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues v = new ContentValues();
@@ -61,6 +69,16 @@ final class Diag {
 
     static synchronized int openCrashFd(Context ctx) {
         try {
+            File[] mediaDirs = ctx.getExternalMediaDirs();
+            if (mediaDirs != null && mediaDirs.length > 0 && mediaDirs[0] != null) {
+                File dir = new File(mediaDirs[0], "lmgui");
+                if (!dir.exists()) dir.mkdirs();
+                File f = new File(dir, "lmgui_crash.txt");
+                ParcelFileDescriptor pfd = ParcelFileDescriptor.open(f,
+                        ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_WRITE_ONLY
+                                | ParcelFileDescriptor.MODE_APPEND);
+                if (pfd != null) return pfd.detachFd();
+            }
             Uri u = openCrashFdTarget(ctx);
             if (u != null) {
                 android.os.ParcelFileDescriptor pfd = ctx.getContentResolver().openFileDescriptor(u, "w");
@@ -80,7 +98,13 @@ final class Diag {
 
     static synchronized void flush() {
         try {
-            if (uri != null) {
+            if (mediaLogFile != null) {
+                File parent = mediaLogFile.getParentFile();
+                if (parent != null && !parent.exists()) parent.mkdirs();
+                FileOutputStream fos = new FileOutputStream(mediaLogFile, false);
+                fos.write(buffer.toString().getBytes("UTF-8"));
+                fos.close();
+            } else if (uri != null) {
                 OutputStream os = resolver.openOutputStream(uri, "wt");
                 if (os != null) {
                     os.write(buffer.toString().getBytes("UTF-8"));
