@@ -35,6 +35,10 @@ public:
     void uploadTexture(const std::string& name, int width, int height, const void* rgba, int stride);
 
     void setSink(ConfigSink* sink) { sink_ = sink; }
+    void setPaths(const std::string& fontPath, const std::string& presetPath) {
+        fontPath_ = fontPath;
+        presetPath_ = presetPath;
+    }
     Ui* ui() { return ui_.get(); }
 
 private:
@@ -58,6 +62,8 @@ private:
     Textures textures_;
     std::unique_ptr<Ui> ui_;
     ConfigSink* sink_ = nullptr;
+    std::string fontPath_;
+    std::string presetPath_;
     unsigned eglProgram_ = 0;
 };
 

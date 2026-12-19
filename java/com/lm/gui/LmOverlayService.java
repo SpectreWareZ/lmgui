@@ -42,6 +42,7 @@ public final class LmOverlayService extends Service implements LmBridge {
         @Override
         public void surfaceCreated(SurfaceHolder holder) {
             LmNative.nativeSetBridge(LmOverlayService.this);
+            LmNative.preparePaths(getApplicationContext());
             LmNative.nativeStart(holder.getSurface(), getResources().getDisplayMetrics().density);
             String[] names = null;
             try {

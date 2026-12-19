@@ -161,7 +161,7 @@ void Overlay::renderLoop() {
     io.DisplaySize = ImVec2(static_cast<float>(w), static_cast<float>(h));
     io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
 
-    if (!loadFonts(density_)) {
+    if (!loadFonts(density_, fontPath_.empty() ? nullptr : fontPath_.c_str())) {
         LM_LOG("Using default font");
     }
     diagWrite("render:fonts_ok\n");
@@ -187,6 +187,7 @@ void Overlay::renderLoop() {
     static NullSink nullSink;
     ConfigSink& sink = sink_ ? *sink_ : static_cast<ConfigSink&>(nullSink);
     ui_ = std::make_unique<Ui>(buildDefaultModel(), State{}, sink);
+    ui_->setPresetPath(presetPath_);
 
     if (!ImGui_ImplOpenGL3_Init("#version 300 es")) {
         wwh_log("render: ImGui GL3 init FAILED");
@@ -275,8 +276,10 @@ void Overlay::renderLoop() {
         }
         {
             ImDrawList* bg = ImGui::GetBackgroundDrawList();
-            NetClient::Instance().snapshotInto(espScratch);
+            uint32_t seq = 0;
+            NetClient::Instance().snapshotInto(espScratch, &seq);
             if (ui_) {
+                ui_->setModuleOnline(NetClient::Instance().connected() && seq != 0);
                 DrawEsp(bg, static_cast<float>(w), static_cast<float>(h), espScratch,
                         ui_->state(), NetClient::Instance().connected(),
                         NetClient::Instance().realFps(), NetClient::Instance().fovY());

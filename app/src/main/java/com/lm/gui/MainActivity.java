@@ -40,6 +40,7 @@ public final class MainActivity extends Activity implements LmBridge {
                 int fd = Diag.openCrashFd(getApplicationContext());
                 Diag.d("surfaceCreated:crash_fd=" + fd);
                 LmNative.nativeSetDiagFd(fd);
+                LmNative.preparePaths(getApplicationContext());
                 boolean started = LmNative.nativeStart(holder.getSurface(),
                         getResources().getDisplayMetrics().density);
                 Diag.d("surfaceCreated:nativeStart=" + started);

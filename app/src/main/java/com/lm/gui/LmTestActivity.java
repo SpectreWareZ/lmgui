@@ -41,6 +41,7 @@ public final class LmTestActivity extends Activity implements LmBridge {
                 int crashFd = Diag.openCrashFd(getApplicationContext());
                 LmNative.nativeSetDiagFd(crashFd);
                 Diag.d("surfaceCreated:diag_fd=" + crashFd);
+                LmNative.preparePaths(getApplicationContext());
                 boolean started = LmNative.nativeStart(holder.getSurface(),
                         getResources().getDisplayMetrics().density);
                 Diag.d("surfaceCreated:nativeStart=" + started);

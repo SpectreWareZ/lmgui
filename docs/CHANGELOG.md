@@ -104,3 +104,22 @@ All notable changes, newest last.
   smooth on mobile.
 - New `MENU::BG_ANIM` toggle and `MENU::BG_SPEED` slider (0-100).
 - Icons: theme=palette, bg anim=sparkles, bg speed=speed.
+
+## v2.5.0 — premium UI pass
+
+- Background: multi-layer aurora + thin moving light lines + floating particles
+  + drifting sweep, parallax tied to panel position, ambient accent glow around
+  the window and bottom depth gradient. All capped by Background Effects
+  quality (Off/Low/Medium/High) and Animation Quality (Low/Medium/High).
+- Panel: glass sheen, thin accent edge glow, white inner hairline, soft inner
+  shadow, bottom glass thickness gradient; padding/layout kept from v2.4.
+- Typography: bundled Roboto-Medium (copied once to app files dir) paired with
+  Roboto Regular; medium weight for titles, tabs, section headers, values,
+  buttons and status bar; higher-contrast secondary text.
+- Interaction: smooth button hover + press feedback, animated slider fill/knob,
+  animated tab/radio/toggle/card hover rates, toast for preset actions.
+- Settings: Window Transparency, Custom Accent (RGB sliders), Animation
+  Quality, Background Effects Quality, Save/Load Theme Preset (persisted in
+  app internal files), plus existing UI Scale/Lock/Theme.
+- Status bar: pulsing dot + FPS + sparkline on the left; LINK and MOD status
+  with indicator animation on the right.

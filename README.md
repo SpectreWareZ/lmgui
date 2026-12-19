@@ -86,7 +86,11 @@ host, or replace it with a JSON loader.
 - Text: Roboto rasterised at every integer 8–38px, pixel-snapped to whole
   pixels. Icons: Lucide 128px white, mipmapped/trilinear in GL.
 - Themes: `MENU::THEME` switches between Ice, Emerald, Violet, Sunset, Rose,
-  Gold and Mono. Panel background has a light aurora/sweep animation with
-  `MENU::BG_ANIM` and `MENU::BG_SPEED` controls (6 gradient quads + 6 glints
-  per frame, no heavy blur/post-processing).
+  Gold and Mono; `MENU::ACCENT_CUSTOM` + RGB sliders override the accent.
+- Background: layered aurora, thin drifting light lines, floating particles,
+  parallax, ambient glow and glass depth; capped by `MENU::BG_QUALITY` and
+  `MENU::ANIM_QUALITY` (no blur pass, no per-frame allocation).
+- Settings: Window Transparency, UI Scale, theme, custom accent, effects
+  quality, Save/Load Theme Preset (stored in app internal files).
+- Status bar: pulsing FPS block + sparkline, LINK/MOD status indicators.
 - `docs/preview.html` is a self-contained interactive mockup of the panel.

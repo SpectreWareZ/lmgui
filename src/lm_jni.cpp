@@ -20,6 +20,8 @@ JavaVM* gVm = nullptr;
 std::unique_ptr<Overlay> gOverlay;
 std::mutex gMutex;
 std::atomic<int> gDiagFd{-1};
+std::string gFontPath;
+std::string gPresetPath;
 
 struct JavaSink final : ConfigSink {
     jobject bridge = nullptr;
@@ -171,6 +173,24 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     return JNI_VERSION_1_6;
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_lm_gui_LmNative_nativeSetPaths(JNIEnv* env, jclass, jstring fontPath, jstring presetPath) {
+    auto fromJava = [env](jstring js) -> std::string {
+        if (!js) return std::string();
+        const char* c = env->GetStringUTFChars(js, nullptr);
+        if (!c) return std::string();
+        std::string out(c);
+        env->ReleaseStringUTFChars(js, c);
+        return out;
+    };
+    const std::string font = fromJava(fontPath);
+    const std::string preset = fromJava(presetPath);
+    std::lock_guard<std::mutex> lock(gMutex);
+    gFontPath = font;
+    gPresetPath = preset;
+    if (gOverlay) gOverlay->setPaths(gFontPath, gPresetPath);
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_lm_gui_LmNative_nativeStart(JNIEnv* env, jclass, jobject surface, jfloat density) {
     std::lock_guard<std::mutex> lock(gMutex);
@@ -179,6 +199,7 @@ Java_com_lm_gui_LmNative_nativeStart(JNIEnv* env, jclass, jobject surface, jfloa
     ANativeWindow* window = ANativeWindow_fromSurface(env, surface);
     if (!window) return JNI_FALSE;
     gOverlay = std::make_unique<Overlay>();
+    gOverlay->setPaths(gFontPath, gPresetPath);
     if (gJavaSink) gOverlay->setSink(gJavaSink.get());
     const bool ok = gOverlay->start(window, density > 0.0f ? density : 1.0f);
     if (!ok) {

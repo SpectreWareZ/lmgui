@@ -40,6 +40,8 @@ public:
     // Real rendered FPS from the game side; 0 = not available.
     void setRealFps(float fps) { realFps_ = (fps > 0.5f && fps < 1000.0f) ? fps : 0.0f; }
     void setConnected(bool on) { bridgeOn_ = on; }
+    void setModuleOnline(bool on) { moduleOn_ = on; }
+    void setPresetPath(const std::string& p) { presetPath_ = p; }
 
     PanelModel& model() { return model_; }
     State& state() { return state_; }
@@ -61,13 +63,19 @@ private:
     void drawHiddenWidget(float dt);
 
     bool toggleWidget(const char* id, const Rect& r, float anim);
-    bool sliderWidget(const char* id, const Rect& r, int lo, int hi, int& value);
+    bool sliderWidget(const char* id, const char* key, const Rect& r, int lo, int hi,
+                      int& value, float dt);
     int  radioWidget(const char* id, const char* key, const Rect& r, const std::vector<std::string>& opts,
                      int value, bool& changed, float dt);
     void label(ImDrawList* dl, const ImVec2& pos, ImU32 col, const char* text, float size);
+    void labelMedium(ImDrawList* dl, const ImVec2& pos, ImU32 col, const char* text, float size);
     ImVec2 textSize(const char* text, float size);
+    ImVec2 textSizeMedium(const char* text, float size);
     float effScale() const;
     void resetAllSettings();
+    void savePreset();
+    void loadPreset();
+    void setToast(const char* text);
 
     PanelModel model_;
     State state_;
@@ -78,9 +86,17 @@ private:
     float uiScale_ = 1.0f;        // smoothed MENU::SCALE multiplier
     float panelOpacity_ = 0.92f;  // smoothed MENU::ALPHA multiplier
     bool bridgeOn_ = false;
+    bool moduleOn_ = false;
     int themeIdx_ = -1;           // -1 = not applied yet
     bool bgAnim_ = true;
     float bgSpeed_ = 0.55f;
+    int animQuality_ = 2;         // 0 Low, 1 Medium, 2 High
+    int bgQuality_ = 3;           // 0 Off, 1 Low, 2 Medium, 3 High
+    float animRate_ = 1.0f;       // transition-rate multiplier
+    float parallaxX_ = 0.0f, parallaxY_ = 0.0f;
+    std::string presetPath_;
+    std::string toast_;
+    float toastT_ = 0.0f;
     int activeTab_ = 0;
     float scroll_ = 0.0f;
     float scrollTarget_ = 0.0f;
@@ -118,6 +134,9 @@ private:
     std::unordered_map<std::string, float> toggleAnim_;
     std::unordered_map<int, float> cardAnim_;
     std::unordered_map<std::string, float> radioSlide_;
+    std::unordered_map<std::string, float> sliderAnim_;
+    std::unordered_map<std::string, float> buttonHover_;
+    std::unordered_map<std::string, float> buttonPress_;
 
     // hidden panel state: hidden_ is the target, hiddenAnim_ the eased blend
     bool hidden_ = false;
@@ -137,6 +156,6 @@ private:
     float touchX1_ = 0.0f, touchY1_ = 0.0f, touchX2_ = 0.0f, touchY2_ = 0.0f;
 };
 
-bool loadFonts(float density);
+bool loadFonts(float density, const char* mediumPath = nullptr);
 
 } // namespace lm
