@@ -6,7 +6,7 @@
 
 namespace lm {
 
-constexpr const char* kLmVersion = "2.6.2";
+constexpr const char* kLmVersion = "2.7.0";
 constexpr const char* kGameName = "WORLD WAR HEROES";
 constexpr const char* kGameVersion = "1.58.0";
 
@@ -16,6 +16,7 @@ enum class ItemType : int {
     Seekbar = 3,
     Radio = 4,
     Button = 5,
+    ColorPicker = 6,
 };
 
 struct MenuItem {
@@ -24,6 +25,7 @@ struct MenuItem {
     std::string label;
     std::string section;
     std::string icon;   // optional asset name for section headers
+    std::string description; // optional secondary line under a toggle
     std::vector<std::string> options;
     int  minValue = 0;
     int  maxValue = 100;

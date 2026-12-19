@@ -30,6 +30,19 @@ MenuItem slider(const std::string& key, const std::string& label, int lo, int hi
     it.defValue = def;
     return it;
 }
+MenuItem toggleDesc(const std::string& key, const std::string& label,
+                    const std::string& description, bool def = false) {
+    MenuItem it = toggle(key, label, def);
+    it.description = description;
+    return it;
+}
+MenuItem colorPicker(const std::string& key, const std::string& label) {
+    MenuItem it;
+    it.type = ItemType::ColorPicker;
+    it.key = key;
+    it.label = label;
+    return it;
+}
 MenuItem button(const std::string& key, const std::string& label) {
     MenuItem it;
     it.type = ItemType::Button;
@@ -104,11 +117,13 @@ PanelModel buildDefaultModel() {
     style.name = "STYLE";
     style.icon = "icon_palette.png";
     style.items = {
-        header("THEME", "icon_palette.png"),
+        header("THEME", "icon_layers.png"),
         radio("MENU::THEME", "Theme",
               {"Lime", "Ice", "Emerald", "Violet", "Sunset", "Rose", "Gold", "Mono"}, 0),
         header("ACCENT", "icon_palette.png"),
-        toggle("MENU::ACCENT_CUSTOM", "Custom Accent", false),
+        toggleDesc("MENU::ACCENT_CUSTOM", "Custom Accent",
+                   "Use your own accent instead of the theme color", false),
+        colorPicker("MENU::ACCENT_COLOR", "Accent Color"),
         slider("MENU::ACCENT_R", "Accent Red", 0, 255, 163),
         slider("MENU::ACCENT_G", "Accent Green", 0, 255, 255),
         slider("MENU::ACCENT_B", "Accent Blue", 0, 255, 27),
@@ -117,7 +132,7 @@ PanelModel buildDefaultModel() {
         slider("MENU::BG_SPEED", "Background Speed", 0, 100, 55),
         radio("MENU::ANIM_QUALITY", "Animation Quality", {"Low", "Medium", "High"}, 2),
         radio("MENU::BG_QUALITY", "Background Effects", {"Off", "Low", "Medium", "High"}, 3),
-        header("PRESET", "icon_save.png"),
+        header("PRESET", "icon_file.png"),
         button("MENU::SAVE_PRESET", "Save Theme Preset"),
         button("MENU::LOAD_PRESET", "Load Theme Preset"),
     };

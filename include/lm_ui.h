@@ -76,6 +76,7 @@ private:
     void savePreset();
     void loadPreset();
     void setToast(const char* text);
+    void drawHexKeypad(ImDrawList* dl, const ImVec2& pMin, const ImVec2& pMax, float dt);
 
     PanelModel model_;
     State state_;
@@ -140,6 +141,8 @@ private:
     std::unordered_map<std::string, float> buttonPress_;
     std::unordered_map<int, float> tabAnim_;
     std::unordered_map<int, float> tabHover_;
+    bool hexOpen_ = false;
+    char hexEdit_[8] = "A4FF20";
 
     // hidden panel state: hidden_ is the target, hiddenAnim_ the eased blend
     bool hidden_ = false;
@@ -160,5 +163,9 @@ private:
 };
 
 bool loadFonts(float density, const char* mediumPath = nullptr);
+ImFont* UiFont(float px, bool medium = false);
+ImU32 UiThemeAccent(int a);
+ImU32 UiThemeAccentBright(int a);
+ImU32 UiThemeAccentDim(int a);
 
 } // namespace lm

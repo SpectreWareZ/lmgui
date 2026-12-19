@@ -158,3 +158,29 @@ All notable changes, newest last.
   off, so enabling Custom Accent starts from the selected theme's colour.
 - Replaced the last hardcoded dark-blue tones in the lock button and floating
   logo pill with the active theme's dark colour.
+
+## v2.7.0 — UI audit fixes
+
+- Single-source status: header LIVE/OFFLINE, footer LINK/MOD and HUD bridge
+  offline now all follow NetClient's connected/frame state. FPS readouts in
+  footer and HUD use the same realFps value (`FPS --` when unavailable).
+- New transparent LM logo asset + vector fallback icon when logo texture is
+  missing; logo is tinted with the active theme accent.
+- Style tab: Custom Accent has a description line; RGB sliders are disabled
+  and faded until Custom Accent is on; Accent Color row shows a swatch and
+  HEX (#RRGGBB) synced with RGB sliders. Tapping HEX opens an in-panel
+  on-screen A-F keypad (DEL / CLEAR / APPLY) that updates RGB and auto-enables
+  Custom Accent. RGB sliders sync to the selected theme's accent.
+- THEME/ACCENT section icons no longer duplicate row icons (layers / palette
+  / sliders / power / gauge / file mapped distinctly).
+- Theme radio is a 4x2 grid with >=40px touch rows; card height adapts.
+- Left icon rail is wider, circles and labels larger/higher contrast.
+- HUD + watermark use the same crisp pixel font atlas, 8-direction outline,
+  brighter opacity and larger screen margins; FOV ring and ESP snapline use
+  the active theme accent.
+- Scrollbar is wider with a track; content has a bottom fade gradient and
+  extra bottom padding; resize grip hit area is 58px with larger marks.
+- Files: src/lm_ui.cpp (drawHeader/drawFooter/drawTabs/drawItems/
+  radioWidget/drawHexKeypad/drawResizeGrip/Ui::draw), include/lm_ui.h,
+  include/lm_core.h, src/lm_core.cpp, src/esp_draw.cpp,
+  app/src/main/assets/lm/logo.png, app manifest.

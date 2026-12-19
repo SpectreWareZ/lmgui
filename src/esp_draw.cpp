@@ -1,4 +1,5 @@
 #include "esp_draw.h"
+#include "lm_ui.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,27 +28,37 @@ void DrawEsp(ImDrawList* dl, float width, float height,
              float gameFps, float fovYDeg) {
     if (!dl) return;
 
-    ImFont* font = ImGui::GetFont();
     const float fs = 15.0f;
+    ImFont* font = UiFont(fs, true);
+    if (!font) font = ImGui::GetFont();
     const float W = width;
     const float H = height;
-    const ImU32 colText = IM_COL32(255, 255, 255, 245);
-    const ImU32 colTextShadow = IM_COL32(0, 0, 0, 190);
+    const ImU32 colText = IM_COL32(255, 255, 255, 255);
+    const ImU32 colTextShadow = IM_COL32(0, 0, 0, 220);
 
     auto text = [&](float x, float y, float size, ImU32 col, const char* str) {
-        dl->AddText(font, size, ImVec2(x + 1.0f, y + 1.0f), colTextShadow, str);
-        dl->AddText(font, size, ImVec2(x, y), col, str);
+        ImFont* f = UiFont(size, true);
+        if (!f) f = font;
+        const float px = f->FontSize;
+        const ImVec2 p(std::floor(x + 0.5f), std::floor(y + 0.5f));
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                if (dx == 0 && dy == 0) continue;
+                dl->AddText(f, px, ImVec2(p.x + dx * 1.3f, p.y + dy * 1.3f), colTextShadow, str);
+            }
+        }
+        dl->AddText(f, px, p, col, str);
     };
 
     // HUD draws even when ESP is switched off.
     const float maxDistHud = static_cast<float>(Val(st, "ESP::MAX_DIST", 250));
-    float hy = 14.0f;
+    float hy = 18.0f;
     if (Flag(st, "HUD::FPS", true)) {
         char buf[48];
         if (gameFps > 0.5f) std::snprintf(buf, sizeof(buf), "FPS %.0f", gameFps);
         else std::snprintf(buf, sizeof(buf), "FPS --");
-        text(14.0f, hy, 16.0f, colText, buf);
-        hy += 22.0f;
+        text(20.0f, hy, 17.0f, colText, buf);
+        hy += 25.0f;
     }
     if (Flag(st, "HUD::ENEMIES", true)) {
         int enemies = 0;
@@ -59,16 +70,18 @@ void DrawEsp(ImDrawList* dl, float width, float height,
         }
         char buf[48];
         std::snprintf(buf, sizeof(buf), "ENEMIES %d", enemies);
-        text(14.0f, hy, 16.0f, colText, buf);
-        hy += 22.0f;
+        text(20.0f, hy, 17.0f, colText, buf);
+        hy += 25.0f;
     }
     if (Flag(st, "HUD::WATERMARK", true)) {
         char buf[96];
         std::snprintf(buf, sizeof(buf), "LM PRO v%s  ·  %s %s",
                       kLmVersion, kGameName, kGameVersion);
-        const float wf = 12.0f;
-        const ImVec2 ts = font->CalcTextSizeA(wf, FLT_MAX, 0.0f, buf);
-        text(W - ts.x - 14.0f, H - 26.0f, wf, IM_COL32(255, 255, 255, 170), buf);
+        const float wf = 14.0f;
+        ImFont* wfont = UiFont(wf, true);
+        if (!wfont) wfont = font;
+        const ImVec2 ts = wfont->CalcTextSizeA(wfont->FontSize, FLT_MAX, 0.0f, buf);
+        text(W - ts.x - 20.0f, H - 34.0f, wf, IM_COL32(255, 255, 255, 230), buf);
     }
     if (Flag(st, "HUD::CROSSHAIR", false)) {
         const float cx = W * 0.5f, cy = H * 0.5f;
@@ -94,14 +107,14 @@ void DrawEsp(ImDrawList* dl, float width, float height,
         const float cx = W * 0.5f, cy = H * 0.5f;
         if (radius > 8.0f && radius < std::max(W, H) * 4.0f) {
             dl->AddCircle(ImVec2(cx, cy), radius, IM_COL32(0, 0, 0, 90), 96, 4.0f);
-            dl->AddCircle(ImVec2(cx, cy), radius, IM_COL32(126, 224, 255, 170), 96, 2.0f);
+            dl->AddCircle(ImVec2(cx, cy), radius, UiThemeAccent(210), 96, 2.0f);
         }
     }
 
     if (!Flag(st, "ESP::ENABLE", false)) return;
 
     if (!bridgeConnected) {
-        text(14.0f, hy + 4.0f, 14.0f, IM_COL32(255, 255, 255, 160), "WWH bridge offline");
+        text(20.0f, hy + 4.0f, 15.0f, IM_COL32(255, 255, 255, 230), "WWH bridge offline");
         return;
     }
 
@@ -115,7 +128,7 @@ void DrawEsp(ImDrawList* dl, float width, float height,
     const ImU32 colBox = IM_COL32(255, 255, 255, 245);
     const ImU32 colShadow = IM_COL32(0, 0, 0, 200);
     const ImU32 colFill = IM_COL32(255, 255, 255, 22);
-    const ImU32 colLine = IM_COL32(0, 229, 255, 170);
+    const ImU32 colLine = UiThemeAccent(170);
 
     // Projected boxes at 80-140 m came out 5x11 px on a 720p overlay: a
     // hairline nobody could find. Enforce a readable minimum pixel box,
@@ -192,19 +205,19 @@ void DrawEsp(ImDrawList* dl, float width, float height,
         if (drawName && e.name[0] != '\0') {
             char nbuf[32];
             std::snprintf(nbuf, sizeof(nbuf), "%.24s", e.name);
-            const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, nbuf);
-            dl->AddText(font, fs, ImVec2(cx - ts.x * 0.5f + 1.0f, y - ts.y - 3.0f),
+            const ImVec2 ts = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, nbuf);
+            dl->AddText(font, font->FontSize, ImVec2(cx - ts.x * 0.5f + 1.0f, y - ts.y - 3.0f),
                         colTextShadow, nbuf);
-            dl->AddText(font, fs, ImVec2(cx - ts.x * 0.5f, y - ts.y - 4.0f), colText, nbuf);
+            dl->AddText(font, font->FontSize, ImVec2(cx - ts.x * 0.5f, y - ts.y - 4.0f), colText, nbuf);
         }
 
         if (drawDist) {
             char dbuf[24];
             std::snprintf(dbuf, sizeof(dbuf), "%dm", static_cast<int>(e.dist + 0.5f));
-            const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, dbuf);
-            dl->AddText(font, fs, ImVec2(cx - ts.x * 0.5f + 1.0f, bottom + 4.0f),
+            const ImVec2 ts = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, dbuf);
+            dl->AddText(font, font->FontSize, ImVec2(cx - ts.x * 0.5f + 1.0f, bottom + 4.0f),
                         colTextShadow, dbuf);
-            dl->AddText(font, fs, ImVec2(cx - ts.x * 0.5f, bottom + 3.0f), colText, dbuf);
+            dl->AddText(font, font->FontSize, ImVec2(cx - ts.x * 0.5f, bottom + 3.0f), colText, dbuf);
         }
     }
 }
