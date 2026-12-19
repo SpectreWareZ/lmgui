@@ -62,8 +62,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="build-${GITHUB_RUN_NUMBER}"
+          TAG="latest"
           VERSION="${{ steps.version.outputs.app }}"
-          gh release create "$TAG" dist/LMGUI-v*.apk dist/libmain.so \
-            --title "LMGUI v${VERSION} (build-${GITHUB_RUN_NUMBER})" \
-            --notes "Automated build from ${GITHUB_SHA::7}. Asset: LMGUI-v${VERSION}.apk"
+          # Keep one release only: move the latest tag to this commit and
+          # replace the APK asset there (old versioned APKs are removed).
+          git tag -f "$TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "LMGUI v${VERSION}" --latest \
+              --notes "Latest build from ${GITHUB_SHA::7}. Asset: LMGUI-v${VERSION}.apk"
+            gh release view "$TAG" --json assets -q '.assets[].name' | while read -r name; do
+              case "$name" in
+                LMGUI-*.apk) gh release delete-asset "$TAG" "$name" -y ;;
+              esac
+            done
+            gh release upload "$TAG" dist/LMGUI-v*.apk dist/libmain.so --clobber
+          else
+            gh release create "$TAG" dist/LMGUI-v*.apk dist/libmain.so \
+              --title "LMGUI v${VERSION}" --latest \
+              --notes "Latest build from ${GITHUB_SHA::7}. Asset: LMGUI-v${VERSION}.apk"
+          fi

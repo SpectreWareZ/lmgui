@@ -11,13 +11,15 @@ Push to `main` (or run **Actions → build → Run workflow**). The workflow
    - `liblmgui.so` (C++17 + ImGui + EGL/GLES3, NDK clang `-static-libstdc++`)
    - Java classes via `javac`/`d8`, assets via `aapt2`
    - signs with `secrets.KEYSTORE_B64` (fallback `ci/lmgui.jks`)
-4. Publishes a **Release** `build-<run>` with:
-   - `LMGUI-v<version>.apk`
+4. Publishes/updates the single **Release** `latest` with:
+   - `LMGUI-v<version>.apk` (previous APK asset removed/replaced)
    - `libmain.so`
 
+There are no per-build release numbers; the `latest` tag is moved to each
+successful `main` build.
+
 Large binaries are never committed to git (`*.apk`, `*.so`, `obj/`, etc. are in
-`.gitignore`); they live in GitHub Releases. Download the APK from the latest
-release page or the `lmgui-build` artifact.
+`.gitignore`); they live in GitHub Releases. Download the APK from the [latest release](https://github.com/SpectreWareZ/lmgui/releases/tag/latest) or the `lmgui-build` artifact.
 
 ## Local build fallback (Termux + proot Ubuntu)
 

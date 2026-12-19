@@ -32,8 +32,10 @@ icons, same icon source WindUI uses via Footagesus/Icons; regenerate with
 ## Build & releases
 
 **Preferred:** push to `main`; GitHub Actions builds on GitHub's runner and
-publishes a Release `build-<run>` containing `LMGUI-v<version>.apk` and
-`libmain.so`. Large binaries stay in Releases/artifacts, never in git.
+publishes/updates the single Release **`latest`** containing
+`LMGUI-v<version>.apk` and `libmain.so` (the previous APK asset is replaced,
+no per-build release numbers). Large binaries stay in Releases/artifacts,
+never in git.
 
 See [docs/BUILDING.md](docs/BUILDING.md) for the CI steps, local fallback
 (proot Ubuntu NDK 28.2) and crash diagnostics. History is in
