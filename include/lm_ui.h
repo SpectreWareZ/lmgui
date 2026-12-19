@@ -78,6 +78,9 @@ private:
     float uiScale_ = 1.0f;        // smoothed MENU::SCALE multiplier
     float panelOpacity_ = 0.92f;  // smoothed MENU::ALPHA multiplier
     bool bridgeOn_ = false;
+    int themeIdx_ = -1;           // -1 = not applied yet
+    bool bgAnim_ = true;
+    float bgSpeed_ = 0.55f;
     int activeTab_ = 0;
     float scroll_ = 0.0f;
     float scrollTarget_ = 0.0f;

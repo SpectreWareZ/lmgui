@@ -84,5 +84,9 @@ host, or replace it with a JSON loader.
   scroll. Input is injected through `ImGuiIO::AddMousePosEvent` /
   `AddMouseButtonEvent`.
 - Text: Roboto rasterised at every integer 8–38px, pixel-snapped to whole
-  pixels. Icons: 256px 4x-supersampled, mipmapped/trilinear in GL.
+  pixels. Icons: Lucide 128px white, mipmapped/trilinear in GL.
+- Themes: `MENU::THEME` switches between Ice, Emerald, Violet, Sunset, Rose,
+  Gold and Mono. Panel background has a light aurora/sweep animation with
+  `MENU::BG_ANIM` and `MENU::BG_SPEED` controls (6 gradient quads + 6 glints
+  per frame, no heavy blur/post-processing).
 - `docs/preview.html` is a self-contained interactive mockup of the panel.

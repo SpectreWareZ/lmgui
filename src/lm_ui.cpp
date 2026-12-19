@@ -8,17 +8,74 @@ namespace lm {
 
 namespace {
 
-// Palette: deep slate glass, cool white text, ice-cyan accent used sparingly.
-constexpr ImU32 kColPanelBase    = IM_COL32(10, 12, 17, 250);
-constexpr ImU32 kColCard         = IM_COL32(18, 22, 30, 255);
-constexpr ImU32 kColCardHover    = IM_COL32(23, 28, 38, 255);
-constexpr ImU32 kColSegBg        = IM_COL32(12, 15, 22, 255);
+// Theme palettes. MENU::THEME selects one of these at runtime; every draw
+// function reads the active palette so a theme switch is instant.
+struct ThemePalette {
+    ImU32 panelBase, card, cardHover, segBg, accentTxt, iceSoft;
+    ImU32 trackOff, accent, accentBright, accentDim, headerBg, glow;
+    ImU32 sheenTop, dark, knobOff;
+};
+
+const ThemePalette kThemes[] = {
+    // 0 Ice (original)
+    {IM_COL32(10,12,17,250), IM_COL32(18,22,30,255), IM_COL32(23,28,38,255),
+     IM_COL32(12,15,22,255), IM_COL32(176,192,212,255), IM_COL32(206,240,255,255),
+     IM_COL32(38,45,58,255), IM_COL32(126,224,255,255), IM_COL32(170,238,255,255),
+     IM_COL32(126,200,255,255), IM_COL32(19,24,34,255), IM_COL32(52,68,94,255),
+     IM_COL32(30,39,56,255), IM_COL32(11,15,22,255), IM_COL32(198,207,221,255)},
+    // 1 Emerald
+    {IM_COL32(8,14,12,250), IM_COL32(16,26,23,255), IM_COL32(21,34,30,255),
+     IM_COL32(10,19,16,255), IM_COL32(170,205,190,255), IM_COL32(209,250,229,255),
+     IM_COL32(35,52,46,255), IM_COL32(52,211,153,255), IM_COL32(110,231,183,255),
+     IM_COL32(16,185,129,255), IM_COL32(14,24,21,255), IM_COL32(40,80,66,255),
+     IM_COL32(25,44,38,255), IM_COL32(9,16,14,255), IM_COL32(205,215,210,255)},
+    // 2 Violet
+    {IM_COL32(12,10,18,250), IM_COL32(22,18,32,255), IM_COL32(28,23,41,255),
+     IM_COL32(15,12,23,255), IM_COL32(192,182,220,255), IM_COL32(237,233,254,255),
+     IM_COL32(46,39,64,255), IM_COL32(168,139,250,255), IM_COL32(196,181,253,255),
+     IM_COL32(139,92,246,255), IM_COL32(20,16,29,255), IM_COL32(64,52,100,255),
+     IM_COL32(38,30,58,255), IM_COL32(14,11,21,255), IM_COL32(210,205,225,255)},
+    // 3 Sunset
+    {IM_COL32(16,11,8,250), IM_COL32(28,20,14,255), IM_COL32(36,26,18,255),
+     IM_COL32(20,14,10,255), IM_COL32(215,190,170,255), IM_COL32(255,237,213,255),
+     IM_COL32(58,44,32,255), IM_COL32(251,146,60,255), IM_COL32(253,186,116,255),
+     IM_COL32(234,88,12,255), IM_COL32(26,18,12,255), IM_COL32(95,62,38,255),
+     IM_COL32(52,36,24,255), IM_COL32(13,9,7,255), IM_COL32(225,215,205,255)},
+    // 4 Rose
+    {IM_COL32(16,10,13,250), IM_COL32(28,18,22,255), IM_COL32(36,23,29,255),
+     IM_COL32(20,13,17,255), IM_COL32(215,180,188,255), IM_COL32(255,228,230,255),
+     IM_COL32(58,38,45,255), IM_COL32(251,113,133,255), IM_COL32(253,164,175,255),
+     IM_COL32(225,29,72,255), IM_COL32(26,17,21,255), IM_COL32(95,50,62,255),
+     IM_COL32(52,30,38,255), IM_COL32(13,8,11,255), IM_COL32(225,205,210,255)},
+    // 5 Gold
+    {IM_COL32(14,13,8,250), IM_COL32(25,23,14,255), IM_COL32(33,30,18,255),
+     IM_COL32(18,17,10,255), IM_COL32(210,198,160,255), IM_COL32(254,249,195,255),
+     IM_COL32(52,48,28,255), IM_COL32(250,204,21,255), IM_COL32(253,224,71,255),
+     IM_COL32(202,138,4,255), IM_COL32(23,21,13,255), IM_COL32(82,74,32,255),
+     IM_COL32(46,42,22,255), IM_COL32(12,11,7,255), IM_COL32(220,215,195,255)},
+    // 6 Mono
+    {IM_COL32(10,10,10,250), IM_COL32(20,20,20,255), IM_COL32(28,28,28,255),
+     IM_COL32(14,14,14,255), IM_COL32(200,200,200,255), IM_COL32(240,240,240,255),
+     IM_COL32(48,48,48,255), IM_COL32(255,255,255,255), IM_COL32(255,255,255,255),
+     IM_COL32(180,180,180,255), IM_COL32(22,22,22,255), IM_COL32(70,70,70,255),
+     IM_COL32(40,40,40,255), IM_COL32(12,12,12,255), IM_COL32(200,200,200,255)},
+};
+constexpr int kThemeCount = static_cast<int>(sizeof(kThemes) / sizeof(kThemes[0]));
+ThemePalette gTheme = kThemes[0];
+
+inline ImU32 withA(ImU32 c, int a) {
+    return (c & 0x00ffffffu) | (static_cast<ImU32>(a & 0xff) << 24);
+}
+inline ImU32 Accent(int a) { return withA(gTheme.accent, a); }
+inline ImU32 AccentBright(int a) { return withA(gTheme.accentBright, a); }
+inline ImU32 AccentDim(int a) { return withA(gTheme.accentDim, a); }
+inline ImU32 AccentTxt(int a) { return withA(gTheme.accentTxt, a); }
+inline ImU32 IceSoft(int a) { return withA(gTheme.iceSoft, a); }
+inline ImU32 KnobOff(int a) { return withA(gTheme.knobOff, a); }
+
 constexpr ImU32 kColText         = IM_COL32(244, 247, 252, 255);
-constexpr ImU32 kColAccentTxt    = IM_COL32(176, 192, 212, 255);
 constexpr ImU32 kColDim          = IM_COL32(126, 138, 156, 255);
 constexpr ImU32 kColFaint        = IM_COL32(94, 105, 122, 255);
-constexpr ImU32 kColIceSoft      = IM_COL32(206, 240, 255, 255);
-constexpr ImU32 kColTrackOff     = IM_COL32(38, 45, 58, 255);
 constexpr ImU32 kColHairline     = IM_COL32(255, 255, 255, 14);
 
 constexpr float kPi = 3.14159265358979f;
@@ -135,6 +192,9 @@ std::string cardIconName(const std::string& key) {
     if (key == "MENU::SCALE") return "icon_sliders.png";
     if (key == "MENU::LOCK") return "icon_lock.png";
     if (key == "MENU::RESET") return "icon_refresh.png";
+    if (key == "MENU::THEME") return "icon_palette.png";
+    if (key == "MENU::BG_ANIM") return "icon_sparkles.png";
+    if (key == "MENU::BG_SPEED") return "icon_speed.png";
     if (key.rfind("AIM::", 0) == 0) return "icon_target.png";
     if (key.rfind("ESP::", 0) == 0) return "icon_eye.png";
     if (key.rfind("HUD::", 0) == 0) return "icon_hud.png";
@@ -260,11 +320,11 @@ bool Ui::toggleWidget(const char* id, const Rect& r, float anim) {
     const float t = clampf(anim, 0.0f, 1.0f);
     const float hov = hovered ? 1.0f : 0.0f;
 
-    const ImU32 track = lerpColor(IM_COL32(40, 47, 60, 255), IM_COL32(132, 220, 255, 255), t);
+    const ImU32 track = lerpColor(gTheme.trackOff, AccentBright(255), t);
     if (t > 0.01f) {
         dl->AddRectFilled(ImVec2(x - 3.5f * s, y - 3.5f * s),
                           ImVec2(x + w + 3.5f * s, y + h + 3.5f * s),
-                          IM_COL32(126, 224, 255, static_cast<int>(30.0f * t)), (h + 7.0f * s) * 0.5f);
+                          Accent(static_cast<int>(30.0f * t)), (h + 7.0f * s) * 0.5f);
     }
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), track, h * 0.5f);
     dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h),
@@ -276,7 +336,7 @@ bool Ui::toggleWidget(const char* id, const Rect& r, float anim) {
     const float kx = x + h * 0.5f + t * (w - h);
     const float ky = y + h * 0.5f;
     dl->AddCircleFilled(ImVec2(kx, ky + 1.5f * s), kr, IM_COL32(0, 0, 0, 70), 32);
-    const ImU32 knobCol = lerpColor(IM_COL32(198, 207, 221, 255), IM_COL32(11, 15, 22, 255), t);
+    const ImU32 knobCol = lerpColor(KnobOff(255), withA(gTheme.dark, 255), t);
     dl->AddCircleFilled(ImVec2(kx, ky), kr, knobCol, 32);
     return clicked;
 }
@@ -303,23 +363,23 @@ bool Ui::sliderWidget(const char* id, const Rect& r, int lo, int hi, int& value)
     const float trackH = 6.0f * s;
     const ImVec2 tMin(r.Min.x, cy - trackH * 0.5f);
     const ImVec2 tMax(r.Max.x, cy + trackH * 0.5f);
-    dl->AddRectFilled(tMin, tMax, kColTrackOff, trackH * 0.5f);
+    dl->AddRectFilled(tMin, tMax, gTheme.trackOff, trackH * 0.5f);
     dl->AddRect(tMin, tMax, IM_COL32(255, 255, 255, 14), trackH * 0.5f, 0, 1.0f);
 
     const float fillX = r.Min.x + r.GetWidth() * frac;
     if (fillX > r.Min.x + 1.0f) {
         dl->AddRectFilled(tMin, ImVec2(fillX, tMax.y), IM_COL32(126, 220, 255, 255), trackH * 0.5f);
         dl->AddRectFilled(ImVec2(r.Min.x, cy - 1.6f * s), ImVec2(fillX - 2.0f * s, cy - 0.6f * s),
-                          IM_COL32(230, 248, 255, 190), 0.5f * s);
+                          IceSoft(190), 0.5f * s);
     }
     const float kr = (active || hovered ? 11.0f : 9.0f) * s;
     const ImVec2 knob(fillX, cy);
     if (active || hovered) {
-        dl->AddCircleFilled(knob, kr + 8.0f * s, IM_COL32(126, 224, 255, 34), 40);
+        dl->AddCircleFilled(knob, kr + 8.0f * s, Accent(34), 40);
     }
     dl->AddCircleFilled(ImVec2(knob.x, knob.y + 1.5f * s), kr, IM_COL32(0, 0, 0, 80), 40);
-    dl->AddCircleFilled(knob, kr, IM_COL32(244, 249, 255, 255), 40);
-    dl->AddCircleFilled(knob, kr * 0.36f, IM_COL32(20, 70, 100, 255), 24);
+    dl->AddCircleFilled(knob, kr, IceSoft(255), 40);
+    dl->AddCircleFilled(knob, kr * 0.36f, AccentDim(255), 24);
     return changed;
 }
 
@@ -350,7 +410,7 @@ int Ui::radioWidget(const char* id, const char* key, const Rect& r,
     {
         const float hx = r.Min.x + inset + slide * cellW;
         const Rect hi(ImVec2(hx, r.Min.y + inset), ImVec2(hx + cellW, r.Min.y + inset + cellH));
-        dl->AddRectFilled(hi.Min, hi.Max, IM_COL32(232, 244, 255, 255), 8.0f * s);
+        dl->AddRectFilled(hi.Min, hi.Max, IceSoft(255), 8.0f * s);
         dl->AddRect(hi.Min, hi.Max, IM_COL32(255, 255, 255, 160), 8.0f * s, 0, 1.0f);
     }
 
@@ -365,7 +425,7 @@ int Ui::radioWidget(const char* id, const char* key, const Rect& r,
         const bool hovered = ImGui::IsItemHovered();
         if (ImGui::IsItemClicked() && out != i) { out = i; changed = true; }
         const float prox = clampf(1.0f - std::fabs(slide - static_cast<float>(i)), 0.0f, 1.0f);
-        const ImU32 txt = lerpColor(hovered ? kColAccentTxt : kColDim, IM_COL32(10, 16, 24, 255), prox);
+        const ImU32 txt = lerpColor(hovered ? gTheme.accentTxt : kColDim, IM_COL32(10, 16, 24, 255), prox);
         const ImVec2 ts = textSize(opts[i].c_str(), fs);
         label(dl, ImVec2(rr.GetCenter().x - ts.x * 0.5f, rr.GetCenter().y - ts.y * 0.5f),
               txt, opts[i].c_str(), fs);
@@ -379,11 +439,11 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
     const float s = effScale();
     const Rect r(pos, ImVec2(pos.x + width, pos.y + height));
     const float rad = 16.0f * s;
-    dl->AddRectFilled(r.Min, r.Max, IM_COL32(19, 24, 34, 255), rad);
+    dl->AddRectFilled(r.Min, r.Max, gTheme.headerBg, rad);
     dl->AddRectFilledMultiColor(ImVec2(r.Min.x + rad * 0.5f, r.Min.y + 1.0f),
                                 ImVec2(r.Max.x - rad * 0.5f, r.Min.y + height * 0.62f),
-                                IM_COL32(52, 68, 94, 130), IM_COL32(52, 68, 94, 130),
-                                IM_COL32(19, 24, 34, 0), IM_COL32(19, 24, 34, 0));
+                                withA(gTheme.glow, 130), withA(gTheme.glow, 130),
+                                withA(gTheme.headerBg, 0), withA(gTheme.headerBg, 0));
     if (tex_.header) {
         dl->AddImageRounded(toTex(tex_.header), r.Min, r.Max, ImVec2(0, 0), ImVec2(1, 1),
                             IM_COL32(255, 255, 255, 70), rad);
@@ -395,8 +455,8 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
     const ImVec2 lc(r.Min.x + pad + d * 0.5f, r.GetCenter().y);
     const float pulse = 0.5f + 0.5f * std::sin(anim_ * 2.4f);
     dl->AddCircleFilled(lc, d * 0.5f + (4.0f + 2.0f * pulse) * s,
-                        IM_COL32(126, 224, 255, static_cast<int>(14.0f + 10.0f * pulse)), 48);
-    dl->AddCircleFilled(lc, d * 0.5f, IM_COL32(11, 15, 22, 255), 48);
+                        Accent(static_cast<int>(14.0f + 10.0f * pulse)), 48);
+    dl->AddCircleFilled(lc, d * 0.5f, withA(gTheme.dark, 255), 48);
     if (tex_.logo) {
         dl->AddImageRounded(toTex(tex_.logo),
                             ImVec2(lc.x - d * 0.5f + 4.0f * s, lc.y - d * 0.5f + 4.0f * s),
@@ -407,7 +467,7 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
         const ImVec2 lsz = textSize("LM", 15.0f * s);
         label(dl, ImVec2(lc.x - lsz.x * 0.5f, lc.y - lsz.y * 0.5f), kColText, "LM", 15.0f * s);
     }
-    dl->AddCircle(lc, d * 0.5f, IM_COL32(170, 225, 255, 130), 48, 1.5f * s);
+    dl->AddCircle(lc, d * 0.5f, AccentBright(130), 48, 1.5f * s);
 
     const float tx = r.Min.x + pad + d + 12.0f * s;
     float titleSize = 22.0f * s;
@@ -428,7 +488,7 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
     const float totalH = ts.y + lineGap + ss.y;
     const float ty = r.Min.y + (height - totalH) * 0.5f;
     label(dl, ImVec2(tx, ty), kColText, model_.title.c_str(), titleSize);
-    label(dl, ImVec2(tx, ty + ts.y + lineGap), kColAccentTxt, model_.subtitle.c_str(), subSize);
+    label(dl, ImVec2(tx, ty + ts.y + lineGap), gTheme.accentTxt, model_.subtitle.c_str(), subSize);
 
     // Hide button (right)
     const float hideD = 34.0f * s;
@@ -446,11 +506,11 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
     hideHover_ = approach(hideHover_, hideHoverNow ? 1.0f : 0.0f, 16.0f, dt);
     const float hs = 1.0f + 0.09f * hideHover_;
     dl->AddCircleFilled(hc, hideD * 0.5f * hs,
-                        lerpColor(IM_COL32(255, 255, 255, 12), IM_COL32(160, 224, 255, 40), hideHover_), 48);
+                        lerpColor(IM_COL32(255, 255, 255, 12), AccentBright(40), hideHover_), 48);
     dl->AddCircle(hc, hideD * 0.5f * hs,
-                  lerpColor(IM_COL32(255, 255, 255, 44), IM_COL32(160, 224, 255, 190), hideHover_),
+                  lerpColor(IM_COL32(255, 255, 255, 44), AccentBright(190), hideHover_),
                   48, 1.5f * s);
-    const ImU32 iconCol = lerpColor(kColAccentTxt, kColText, hideHover_);
+    const ImU32 iconCol = lerpColor(gTheme.accentTxt, kColText, hideHover_);
     dl->AddLine(ImVec2(hc.x - 6.0f * s, hc.y), ImVec2(hc.x + 6.0f * s, hc.y), iconCol, 2.0f * s);
 
     // LIVE pill left of the hide button
@@ -461,13 +521,13 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
     const float pillW = (9.0f + 6.0f + 5.0f) * s + ls.x + 10.0f * s;
     const Rect pill(ImVec2(hideRect.Min.x - 10.0f * s - pillW, r.Min.y + (height - pillH) * 0.5f),
                     ImVec2(hideRect.Min.x - 10.0f * s, r.Min.y + (height + pillH) * 0.5f));
-    dl->AddRectFilled(pill.Min, pill.Max, IM_COL32(126, 224, 255, 16), pillH * 0.5f);
-    dl->AddRect(pill.Min, pill.Max, IM_COL32(160, 224, 255, 70), pillH * 0.5f, 0, 1.0f);
+    dl->AddRectFilled(pill.Min, pill.Max, Accent(16), pillH * 0.5f);
+    dl->AddRect(pill.Min, pill.Max, AccentBright(70), pillH * 0.5f, 0, 1.0f);
     const float pulse2 = 0.5f + 0.5f * std::sin(anim_ * 3.2f);
     const ImVec2 dot(pill.Min.x + 11.0f * s, pill.GetCenter().y);
     dl->AddCircleFilled(dot, 5.0f * s,
-                        IM_COL32(126, 224, 255, static_cast<int>(20.0f + 26.0f * pulse2)), 24);
-    dl->AddCircleFilled(dot, 3.0f * s, IM_COL32(144, 232, 255, 255), 24);
+                        Accent(static_cast<int>(20.0f + 26.0f * pulse2)), 24);
+    dl->AddCircleFilled(dot, 3.0f * s, AccentBright(255), 24);
     label(dl, ImVec2(pill.Min.x + 19.0f * s, pill.GetCenter().y - ls.y * 0.5f), kColText, live, liveFs);
 
     // Lock button: toggles panel drag/resize so the panel can't be moved
@@ -485,11 +545,11 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
         const float lhov = lockHover_ * 0.35f + (locked_ ? 0.65f : 0.0f);
         dl->AddCircleFilled(lkc, lockD * 0.5f * (1.0f + 0.09f * lockHover_),
                             lerpColor(IM_COL32(255, 255, 255, 12),
-                                      IM_COL32(126, 224, 255, 46), lhov), 48);
+                                      Accent(46), lhov), 48);
         dl->AddCircle(lkc, lockD * 0.5f * (1.0f + 0.09f * lockHover_),
                       lerpColor(IM_COL32(255, 255, 255, 44),
-                                IM_COL32(160, 224, 255, 200), lhov), 48, 1.5f * s);
-        const ImU32 lc = lerpColor(kColAccentTxt, kColIceSoft, lhov);
+                                AccentBright(200), lhov), 48, 1.5f * s);
+        const ImU32 lc = lerpColor(gTheme.accentTxt, gTheme.iceSoft, lhov);
         // Padlock: body + shackle (closed when locked, raised/open when not).
         const float bw = 11.0f * s, bh = 9.0f * s;
         const ImVec2 bMin(lkc.x - bw * 0.5f, lkc.y - 1.0f * s);
@@ -559,7 +619,7 @@ void Ui::drawTabs(ImDrawList* dl, const ImVec2& pos, float width, float height, 
     const int n = static_cast<int>(model_.tabs.size());
     if (n == 0) return;
     const Rect bar(pos, ImVec2(pos.x + width, pos.y + height));
-    dl->AddRectFilled(bar.Min, bar.Max, kColSegBg, 14.0f * s);
+    dl->AddRectFilled(bar.Min, bar.Max, gTheme.segBg, 14.0f * s);
     dl->AddRect(bar.Min, bar.Max, IM_COL32(255, 255, 255, 18), 14.0f * s, 0, 1.0f);
 
     const float inset = 4.0f * s;
@@ -576,7 +636,7 @@ void Ui::drawTabs(ImDrawList* dl, const ImVec2& pos, float width, float height, 
         const float px = bar.Min.x + inset + tabSlide_ * cellW;
         const Rect pill(ImVec2(px, bar.Min.y + inset), ImVec2(px + cellW, bar.Min.y + inset + cellH));
         dl->AddRectFilled(pill.Min, pill.Max, IM_COL32(255, 255, 255, 16), 10.0f * s);
-        dl->AddRect(pill.Min, pill.Max, IM_COL32(160, 224, 255, 110), 10.0f * s, 0, 1.2f * s);
+        dl->AddRect(pill.Min, pill.Max, AccentBright(110), 10.0f * s, 0, 1.2f * s);
     }
 
     for (int i = 0; i < n; ++i) {
@@ -602,13 +662,13 @@ void Ui::drawTabs(ImDrawList* dl, const ImVec2& pos, float width, float height, 
         const bool hasIcon = IconTextureFor(tex_, tab.icon.c_str(), &tabIcon);
         const float contentW = (hasIcon ? is + 6.0f * s : 0.0f) + ts.x;
         const float startX = cell.GetCenter().x - contentW * 0.5f;
-        const ImU32 textCol = sel ? kColText : (hovered ? kColAccentTxt : kColDim);
+        const ImU32 textCol = sel ? kColText : (hovered ? gTheme.accentTxt : kColDim);
         if (hasIcon) {
             dl->AddImage(toTex(tabIcon),
                          ImVec2(startX, cell.GetCenter().y - is * 0.5f),
                          ImVec2(startX + is, cell.GetCenter().y + is * 0.5f),
                          ImVec2(0, 0), ImVec2(1, 1),
-                         sel ? IM_COL32(210, 240, 255, 255)
+                         sel ? IceSoft(255)
                              : (hovered ? IM_COL32(255, 255, 255, 200) : IM_COL32(255, 255, 255, 120)));
         }
         label(dl, ImVec2(startX + (hasIcon ? is + 6.0f * s : 0.0f), cell.GetCenter().y - ts.y * 0.5f),
@@ -645,14 +705,14 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                     dl->AddImage(toTex(hTex),
                                  ImVec2(hx, midY - hIconSize * 0.5f),
                                  ImVec2(hx + hIconSize, midY + hIconSize * 0.5f),
-                                 ImVec2(0, 0), ImVec2(1, 1), IM_COL32(206, 240, 255, 240));
+                                 ImVec2(0, 0), ImVec2(1, 1), IceSoft(240));
                     hx += hIconSize + 7.0f * s;
                 } else {
                     dl->AddRectFilled(ImVec2(pos.x + 2.0f * s, midY - 7.0f * s),
                                       ImVec2(pos.x + 5.0f * s, midY + 7.0f * s),
-                                      IM_COL32(126, 224, 255, 220), 1.5f * s);
+                                      Accent(220), 1.5f * s);
                 }
-                label(dl, ImVec2(hx, midY - ts.y * 0.5f), kColAccentTxt,
+                label(dl, ImVec2(hx, midY - ts.y * 0.5f), gTheme.accentTxt,
                       it.label.c_str(), hs);
                 const float lineX = hx + ts.x + 10.0f * s;
                 if (lineX < pos.x + width - 4.0f * s) {
@@ -674,16 +734,16 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
             approach(hov, hovered ? 1.0f : 0.0f, 14.0f, dt);
 
             const float rad = 14.0f * s;
-            dl->AddRectFilled(card.Min, card.Max, lerpColor(kColCard, kColCardHover, hov), rad);
+            dl->AddRectFilled(card.Min, card.Max, lerpColor(gTheme.card, gTheme.cardHover, hov), rad);
             if (hov > 0.01f) {
                 const int ha = static_cast<int>(34.0f * hov);
                 dl->AddRectFilledMultiColor(ImVec2(card.Min.x + rad * 0.6f, card.Min.y + 1.0f),
                                             ImVec2(card.Max.x - rad * 0.6f, card.Min.y + cardH * 0.75f),
-                                            IM_COL32(126, 200, 255, ha), IM_COL32(126, 200, 255, ha),
-                                            IM_COL32(126, 200, 255, 0), IM_COL32(126, 200, 255, 0));
+                                            AccentDim(ha), AccentDim(ha),
+                                            AccentDim(0), AccentDim(0));
             }
             dl->AddRect(card.Min, card.Max,
-                        lerpColor(IM_COL32(255, 255, 255, 20), IM_COL32(150, 215, 255, 96), hov),
+                        lerpColor(IM_COL32(255, 255, 255, 20), AccentBright(96), hov),
                         rad, 0, 1.0f);
 
             const std::string cIconName = cardIconName(it.key);
@@ -699,7 +759,7 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                              ImVec2(pos.x + padX, iconY),
                              ImVec2(pos.x + padX + iconW, iconY + iconW),
                              ImVec2(0, 0), ImVec2(1, 1),
-                             IM_COL32(190, 230, 255, 215));
+                             IceSoft(215));
             }
 
             if (it.type == ItemType::Button) {
@@ -710,14 +770,14 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                 const bool bHover = ImGui::IsItemHovered();
                 const bool bClick = ImGui::IsItemClicked();
                 dl->AddRectFilled(br.Min, br.Max,
-                                  bHover ? IM_COL32(126, 224, 255, 54) : IM_COL32(126, 224, 255, 24),
+                                  bHover ? Accent(54) : Accent(24),
                                   10.0f * s);
-                dl->AddRect(br.Min, br.Max, IM_COL32(160, 224, 255, bHover ? 190 : 110),
+                dl->AddRect(br.Min, br.Max, AccentBright(bHover ? 190 : 110),
                             10.0f * s, 0, 1.0f);
                 const float bfs = 13.5f * s;
                 const ImVec2 bs = textSize(it.label.c_str(), bfs);
                 label(dl, ImVec2(br.GetCenter().x - bs.x * 0.5f, br.GetCenter().y - bs.y * 0.5f),
-                      kColIceSoft, it.label.c_str(), bfs);
+                      gTheme.iceSoft, it.label.c_str(), bfs);
                 if (bClick && it.key == "MENU::RESET") {
                     resetAllSettings();
                 }
@@ -733,7 +793,7 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                 if (anim > 0.01f) {
                     dl->AddRectFilled(ImVec2(card.Min.x + 4.0f * s, card.Min.y + 12.0f * s),
                                       ImVec2(card.Min.x + 7.0f * s, card.Max.y - 12.0f * s),
-                                      IM_COL32(126, 224, 255, static_cast<int>(200.0f * anim)), 1.5f * s);
+                                      Accent(static_cast<int>(200.0f * anim)), 1.5f * s);
                 }
                 const ImVec2 ls = textSize(it.label.c_str(), labelFs);
                 label(dl, ImVec2(pos.x + padX + iconLead, card.Min.y + (cardH - ls.y) * 0.5f),
@@ -756,9 +816,9 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                 const Rect chip(ImVec2(card.Max.x - padX - chipW, labelY + (ls.y - chipH) * 0.5f),
                                 ImVec2(card.Max.x - padX, labelY + (ls.y + chipH) * 0.5f));
                 dl->AddRectFilled(chip.Min, chip.Max, IM_COL32(255, 255, 255, 12), chipH * 0.5f);
-                dl->AddRect(chip.Min, chip.Max, IM_COL32(160, 224, 255, 60), chipH * 0.5f, 0, 1.0f);
+                dl->AddRect(chip.Min, chip.Max, AccentBright(60), chipH * 0.5f, 0, 1.0f);
                 label(dl, ImVec2(chip.Min.x + 9.0f * s, chip.GetCenter().y - vs.y * 0.5f),
-                      kColIceSoft, buf, valueFs);
+                      gTheme.iceSoft, buf, valueFs);
                 const Rect sr(ImVec2(pos.x + padX, card.Min.y + 38.0f * s),
                               ImVec2(card.Max.x - padX, card.Max.y - 8.0f * s));
                 if (sliderWidget("s", sr, it.minValue, it.maxValue, val)) {
@@ -818,16 +878,16 @@ void Ui::drawFooter(ImDrawList* dl, const ImVec2& pos, float width, float height
             const float t = clampf(fpsHist_[idx] / peak, 0.0f, 1.0f);
             const ImVec2 p(gx + gW - static_cast<float>(fpsCount_ - 1 - i) * stepX,
                            bot - t * (bot - top));
-            if (i > 0) dl->AddLine(prev, p, IM_COL32(140, 226, 255, 165), 1.5f * s);
+            if (i > 0) dl->AddLine(prev, p, AccentBright(165), 1.5f * s);
             prev = p;
         }
-        dl->AddCircleFilled(prev, 2.2f * s, IM_COL32(170, 238, 255, 235), 12);
+        dl->AddCircleFilled(prev, 2.2f * s, AccentBright(235), 12);
     }
 }
 
 void Ui::drawResizeGrip(ImDrawList* dl, const ImVec2& corner, bool enabled) {
     const float s = effScale();
-    const ImU32 col = enabled ? IM_COL32(160, 210, 255, 150) : IM_COL32(160, 210, 255, 46);
+    const ImU32 col = enabled ? AccentBright(150) : AccentBright(46);
     for (int i = 0; i < 3; ++i) {
         const float off = (7.0f + static_cast<float>(i) * 5.5f) * s;
         dl->AddLine(ImVec2(corner.x - off, corner.y - 6.0f * s),
@@ -892,7 +952,7 @@ void Ui::drawHiddenWidget(float dt) {
     const float r = d * 0.5f;
     const float pulse = 0.5f + 0.5f * std::sin(anim_ * 2.6f);
     dl->AddCircleFilled(c, r + (7.0f + 3.0f * pulse) * s,
-                        IM_COL32(126, 224, 255, static_cast<int>(16.0f + 12.0f * pulse)), 56);
+                        Accent(static_cast<int>(16.0f + 12.0f * pulse)), 56);
     dl->AddCircleFilled(c, r + 2.0f * s, IM_COL32(0, 0, 0, 90), 56);
     dl->AddCircleFilled(c, r, IM_COL32(12, 16, 23, 246), 56);
     if (tex_.logo) {
@@ -904,16 +964,16 @@ void Ui::drawHiddenWidget(float dt) {
         const ImVec2 lsz = textSize("LM", 16.0f * s);
         label(dl, ImVec2(c.x - lsz.x * 0.5f, c.y - lsz.y * 0.5f), kColText, "LM", 16.0f * s);
     }
-    dl->AddCircle(c, r, IM_COL32(170, 225, 255, 150), 56, 1.5f * s);
+    dl->AddCircle(c, r, AccentBright(150), 56, 1.5f * s);
 
     const Rect pill(ImVec2(hiddenPos_.x + d + gap, hiddenPos_.y + (totalH - pillH) * 0.5f),
                     ImVec2(hiddenPos_.x + d + gap + pillW, hiddenPos_.y + (totalH + pillH) * 0.5f));
     dl->AddRectFilled(pill.Min, pill.Max, IM_COL32(12, 16, 23, 235), pillH * 0.5f);
-    dl->AddRect(pill.Min, pill.Max, IM_COL32(160, 220, 255, 55), pillH * 0.5f, 0, 1.0f);
+    dl->AddRect(pill.Min, pill.Max, AccentBright(55), pillH * 0.5f, 0, 1.0f);
     const ImVec2 dot(pill.Min.x + 11.0f * s, pill.GetCenter().y);
     dl->AddCircleFilled(dot, 5.2f * s,
-                        IM_COL32(126, 224, 255, static_cast<int>(26.0f + 18.0f * pulse)), 24);
-    dl->AddCircleFilled(dot, 3.0f * s, IM_COL32(144, 232, 255, 255), 24);
+                        Accent(static_cast<int>(26.0f + 18.0f * pulse)), 24);
+    dl->AddCircleFilled(dot, 3.0f * s, AccentBright(255), 24);
     label(dl, ImVec2(pill.Min.x + 19.0f * s, pill.GetCenter().y - ts.y * 0.5f), kColText, fpsBuf, fs);
 
     const bool interactive = hidden_ && hiddenAnim_ >= 0.999f;
@@ -997,6 +1057,13 @@ void Ui::draw(float dt) {
         const float targetAlpha = clampf(static_cast<float>(sval("MENU::ALPHA", 92)) / 100.0f, 0.4f, 1.0f);
         panelOpacity_ = approach(panelOpacity_, targetAlpha, 14.0f, dt);
         locked_ = sval("MENU::LOCK", 0) != 0;
+        const int theme = clampi(sval("MENU::THEME", 0), 0, kThemeCount - 1);
+        if (theme != themeIdx_) {
+            themeIdx_ = theme;
+            gTheme = kThemes[themeIdx_];
+        }
+        bgAnim_ = sval("MENU::BG_ANIM", 1) != 0;
+        bgSpeed_ = clampf(static_cast<float>(sval("MENU::BG_SPEED", 55)) / 100.0f, 0.0f, 1.0f);
     }
     fpsHistTimer_ += dt;
     if (fpsHistTimer_ >= 0.12f) {
@@ -1113,21 +1180,84 @@ void Ui::draw(float dt) {
         const int vtxStart = dl->VtxBuffer.Size;
         dl->PushClipRect(pMin, pMax, true);
 
-        // Panel surface
+        // Panel surface: dark glass + slow aurora bands and a drifting light
+        // sweep. Only a handful of gradient quads are emitted per frame, so the
+        // background stays smooth without costing game FPS.
         const float rr = 22.0f * s;
-        dl->AddRectFilled(pMin, pMax, kColPanelBase, rr);
+        dl->AddRectFilled(pMin, pMax, gTheme.panelBase, rr);
         {
-            const float sheenX = rr * 0.72f;
-            dl->AddRectFilledMultiColor(ImVec2(pMin.x + sheenX, pMin.y + 1.0f),
-                                        ImVec2(pMax.x - sheenX, pMin.y + panelSize_.y * 0.52f),
-                                        IM_COL32(30, 39, 56, 170), IM_COL32(30, 39, 56, 170),
-                                        IM_COL32(10, 12, 17, 0), IM_COL32(10, 12, 17, 0));
+            const float innerL = pMin.x + rr;
+            const float innerR = pMax.x - rr;
+            const float innerT = pMin.y + 1.0f;
+            const float innerB = pMax.y - 1.0f;
+            const float speed = bgAnim_ ? (0.35f + 1.65f * bgSpeed_) : 0.0f;
+            const float t = anim_ * speed;
+            const float sheenPulse = bgAnim_ ? (0.82f + 0.18f * std::sin(t * 0.55f)) : 0.9f;
+            const int sa = static_cast<int>(clampf(150.0f * sheenPulse, 0.0f, 180.0f));
+            dl->AddRectFilledMultiColor(
+                ImVec2(innerL, innerT),
+                ImVec2(innerR, pMin.y + panelSize_.y * 0.52f),
+                withA(gTheme.sheenTop, sa), withA(gTheme.sheenTop, sa),
+                withA(gTheme.panelBase, 0), withA(gTheme.panelBase, 0));
+
+            if (speed > 0.0f && innerR > innerL + 4.0f) {
+                auto band = [&](ImU32 color, float phase, float centerFrac,
+                                float thickFrac, float alpha) {
+                    const float cy = pMin.y + panelSize_.y *
+                        (centerFrac + 0.055f * std::sin(t * 0.55f + phase));
+                    const float h = panelSize_.y * thickFrac;
+                    const float top = clampf(cy - h * 0.5f, innerT, innerB);
+                    const float bot = clampf(cy + h * 0.5f, innerT, innerB);
+                    if (bot <= top + 1.0f) return;
+                    const float mid = (top + bot) * 0.5f;
+                    const int a = static_cast<int>(alpha);
+                    dl->AddRectFilledMultiColor(ImVec2(innerL, top), ImVec2(innerR, mid),
+                                                withA(color, 0), withA(color, 0),
+                                                withA(color, a), withA(color, a));
+                    dl->AddRectFilledMultiColor(ImVec2(innerL, mid), ImVec2(innerR, bot),
+                                                withA(color, a), withA(color, a),
+                                                withA(color, 0), withA(color, 0));
+                };
+                band(gTheme.accent, 0.0f, 0.28f, 0.34f, 22.0f);
+                band(gTheme.accentBright, 2.0f, 0.58f, 0.42f, 13.0f);
+                band(gTheme.glow, 4.1f, 0.82f, 0.28f, 26.0f);
+
+                const float sweepCx = pMin.x + panelSize_.x *
+                    (0.5f + 0.34f * std::sin(t * 0.23f + 0.7f));
+                const float sweepW = panelSize_.x * 0.22f;
+                const float cx = clampf(sweepCx, innerL, innerR);
+                const float xl = std::max(innerL, sweepCx - sweepW);
+                const float xr = std::min(innerR, sweepCx + sweepW);
+                if (cx > xl + 1.0f) {
+                    dl->AddRectFilledMultiColor(ImVec2(xl, pMin.y + rr), ImVec2(cx, pMax.y - rr),
+                                                withA(gTheme.accentBright, 0), withA(gTheme.accentBright, 14),
+                                                withA(gTheme.accentBright, 14), withA(gTheme.accentBright, 0));
+                }
+                if (xr > cx + 1.0f) {
+                    dl->AddRectFilledMultiColor(ImVec2(cx, pMin.y + rr), ImVec2(xr, pMax.y - rr),
+                                                withA(gTheme.accentBright, 14), withA(gTheme.accentBright, 0),
+                                                withA(gTheme.accentBright, 0), withA(gTheme.accentBright, 14));
+                }
+
+                // A few slow floating glints; 6 tiny circles is negligible.
+                for (int i = 0; i < 6; ++i) {
+                    const float fi = static_cast<float>(i);
+                    const float px = innerL + (innerR - innerL) *
+                        (0.12f + 0.16f * fi + 0.05f * std::sin(t * 0.17f + fi * 1.7f));
+                    const float py = pMin.y + panelSize_.y *
+                        (0.65f + 0.22f * std::sin(t * 0.21f + fi * 2.3f));
+                    const int a = 18 + 16 * static_cast<int>(0.5f + 0.5f * std::sin(t * 0.8f + fi));
+                    dl->AddCircleFilled(ImVec2(clampf(px, innerL, innerR), clampf(py, innerT, innerB)),
+                                        1.5f * s, withA(gTheme.accentBright, a), 12);
+                }
+            }
+
             dl->AddRectFilledMultiColor(ImVec2(pMin.x + rr, pMin.y + 0.5f),
                                         ImVec2(pMax.x - rr, pMin.y + 1.8f * s),
                                         IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 64),
                                         IM_COL32(255, 255, 255, 64), IM_COL32(255, 255, 255, 0));
         }
-        dl->AddRect(pMin, pMax, IM_COL32(255, 255, 255, 30), rr, 0, 1.0f);
+        dl->AddRect(pMin, pMax, withA(gTheme.accent, 42), rr, 0, 1.0f);
         dl->AddRect(ImVec2(pMin.x + 1.6f * s, pMin.y + 1.6f * s),
                     ImVec2(pMax.x - 1.6f * s, pMax.y - 1.6f * s),
                     IM_COL32(255, 255, 255, 9), rr - 1.6f * s, 0, 1.0f);
@@ -1199,7 +1329,7 @@ void Ui::draw(float dt) {
             const float by = contentTop + t * (viewH - barH);
             dl->AddRectFilled(ImVec2(pMax.x - pad + 2.0f * s, by),
                               ImVec2(pMax.x - pad + 5.0f * s, by + barH),
-                              IM_COL32(160, 220, 255, 150), 1.5f * s);
+                              AccentBright(150), 1.5f * s);
         }
 
         drawFooter(dl, ImVec2(innerX, pMax.y - pad - footerH), innerW, footerH);

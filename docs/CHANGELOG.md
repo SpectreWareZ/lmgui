@@ -92,3 +92,15 @@ All notable changes, newest last.
 - Java hosts now enumerate `assets/lm/*.png` automatically, so adding an icon
   needs no Java edit. C++ textures use a filename -> GL texture map.
 - Licenses: `docs/licenses/LUCIDE.txt`, `docs/licenses/FOOTAGESUS-ICONS.txt`.
+
+## v2.4.0 — theme colors + animated panel background
+
+- Seven runtime themes in Settings → Theme: Ice, Emerald, Violet, Sunset,
+  Rose, Gold, Mono. All panel surfaces, cards, borders, accents, toggles,
+  sliders, radios, tabs and text accents follow the selected palette.
+- New animated panel background: slow aurora bands, drifting light sweep and
+  six tiny glints, all drawn with a handful of `AddRectFilledMultiColor` quads
+  plus six small circles (no blur pass, no per-frame allocations), so it stays
+  smooth on mobile.
+- New `MENU::BG_ANIM` toggle and `MENU::BG_SPEED` slider (0-100).
+- Icons: theme=palette, bg anim=sparkles, bg speed=speed.
