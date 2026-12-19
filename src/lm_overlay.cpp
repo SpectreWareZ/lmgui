@@ -239,7 +239,7 @@ void Overlay::renderLoop() {
                 glGenTextures(1, &id);
                 if (id == 0) continue;
                 glBindTexture(GL_TEXTURE_2D, id);
-                // Mipmaps + trilinear minification keep the 256px icons sharp
+                // Mipmaps + trilinear minification keep the 128px Lucide icons sharp
                 // when they are drawn at 15-20px instead of blurring/aliasing.
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -254,26 +254,7 @@ void Overlay::renderLoop() {
                 else if (t.name == "card_bg.png") textures_.card = id;
                 else if (t.name == "notice_bg.png") textures_.notice = id;
                 else if (t.name.rfind("icon_", 0) == 0) {
-                    int idx = -1;
-                    if (t.name == "icon_aim.png") idx = IconAim;
-                    else if (t.name == "icon_esp.png") idx = IconEsp;
-                    else if (t.name == "icon_mem.png") idx = IconMem;
-                    else if (t.name == "icon_set.png") idx = IconSet;
-                    else if (t.name == "icon_target.png") idx = IconTarget;
-                    else if (t.name == "icon_crosshair.png") idx = IconCrosshair;
-                    else if (t.name == "icon_eye.png") idx = IconEye;
-                    else if (t.name == "icon_hud.png") idx = IconHud;
-                    else if (t.name == "icon_lock.png") idx = IconLock;
-                    else if (t.name == "icon_info.png") idx = IconInfo;
-                    else if (t.name == "icon_radar.png") idx = IconRadar;
-                    else if (t.name == "icon_shield.png") idx = IconShield;
-                    else if (t.name == "icon_health.png") idx = IconHealth;
-                    else if (t.name == "icon_speed.png") idx = IconSpeed;
-                    else if (t.name == "icon_box.png") idx = IconBox;
-                    else if (t.name == "icon_line.png") idx = IconLine;
-                    else if (t.name == "icon_dist.png") idx = IconDist;
-                    else if (t.name == "icon_skull.png") idx = IconSkull;
-                    if (idx >= 0) textures_.icons[idx] = id;
+                    textures_.icons[t.name] = id;
                 }
             }
             if (ui_) ui_->setTextures(textures_);

@@ -105,54 +105,41 @@ ImFont* nearestFont(float px) {
     return best;
 }
 
-int iconIndexForName(const std::string& name) {
-    if (name == "icon_aim.png") return IconAim;
-    if (name == "icon_esp.png") return IconEsp;
-    if (name == "icon_mem.png") return IconMem;
-    if (name == "icon_set.png") return IconSet;
-    if (name == "icon_target.png") return IconTarget;
-    if (name == "icon_crosshair.png") return IconCrosshair;
-    if (name == "icon_eye.png") return IconEye;
-    if (name == "icon_hud.png") return IconHud;
-    if (name == "icon_lock.png") return IconLock;
-    if (name == "icon_info.png") return IconInfo;
-    if (name == "icon_radar.png") return IconRadar;
-    if (name == "icon_shield.png") return IconShield;
-    if (name == "icon_health.png") return IconHealth;
-    if (name == "icon_speed.png") return IconSpeed;
-    if (name == "icon_box.png") return IconBox;
-    if (name == "icon_line.png") return IconLine;
-    if (name == "icon_dist.png") return IconDist;
-    if (name == "icon_skull.png") return IconSkull;
-    return -1;
+bool IconTextureFor(const Textures& tex, const char* name, unsigned* out) {
+    if (!name || !*name) return false;
+    auto it = tex.icons.find(name);
+    if (it == tex.icons.end() || it->second == 0) return false;
+    if (out) *out = it->second;
+    return true;
 }
 
-int cardIconIndex(const std::string& key) {
-    if (key == "AIM::ENABLE") return IconTarget;
-    if (key == "AIM::SHOW_FOV") return IconCrosshair;
-    if (key == "AIM::FOV") return IconAim;
-    if (key == "AIM::SMOOTH") return IconSpeed;
-    if (key == "AIM::TARGET") return IconCrosshair;
-    if (key == "ESP::ENABLE") return IconEye;
-    if (key == "ESP::BOX") return IconBox;
-    if (key == "ESP::LINE") return IconLine;
-    if (key == "ESP::NAME") return IconInfo;
-    if (key == "ESP::HEALTH") return IconHealth;
-    if (key == "ESP::DISTANCE") return IconDist;
-    if (key == "ESP::MAX_DIST") return IconRadar;
-    if (key == "HUD::FPS") return IconSpeed;
-    if (key == "HUD::ENEMIES") return IconSkull;
-    if (key == "HUD::CROSSHAIR") return IconCrosshair;
-    if (key == "HUD::WATERMARK") return IconInfo;
-    if (key == "MENU::ALPHA") return IconEye;
-    if (key == "MENU::SCALE") return IconHud;
-    if (key == "MENU::LOCK") return IconLock;
-    if (key == "MENU::RESET") return IconRadar;
-    if (key.rfind("AIM::", 0) == 0) return IconTarget;
-    if (key.rfind("ESP::", 0) == 0) return IconEye;
-    if (key.rfind("HUD::", 0) == 0) return IconHud;
-    if (key.rfind("MENU::", 0) == 0) return IconSet;
-    return -1;
+std::string cardIconName(const std::string& key) {
+    // Icons follow WindUI's Lucide pack (see tools/gen_icons.py).
+    if (key == "AIM::ENABLE") return "icon_target.png";
+    if (key == "AIM::SHOW_FOV") return "icon_crosshair.png";
+    if (key == "AIM::FOV") return "icon_aim.png";
+    if (key == "AIM::SMOOTH") return "icon_gauge.png";
+    if (key == "AIM::TARGET") return "icon_crosshair.png";
+    if (key == "ESP::ENABLE") return "icon_eye.png";
+    if (key == "ESP::BOX") return "icon_box.png";
+    if (key == "ESP::LINE") return "icon_line.png";
+    if (key == "ESP::NAME") return "icon_info.png";
+    if (key == "ESP::HEALTH") return "icon_health.png";
+    if (key == "ESP::DISTANCE") return "icon_dist.png";
+    if (key == "ESP::MAX_DIST") return "icon_radar.png";
+    if (key == "HUD::FPS") return "icon_activity.png";
+    if (key == "HUD::ENEMIES") return "icon_skull.png";
+    if (key == "HUD::CROSSHAIR") return "icon_crosshair.png";
+    if (key == "HUD::WATERMARK") return "icon_info.png";
+    if (key == "MENU::ALPHA") return "icon_eye.png";
+    if (key == "MENU::SCALE") return "icon_sliders.png";
+    if (key == "MENU::LOCK") return "icon_lock.png";
+    if (key == "MENU::RESET") return "icon_refresh.png";
+    if (key.rfind("AIM::", 0) == 0) return "icon_target.png";
+    if (key.rfind("ESP::", 0) == 0) return "icon_eye.png";
+    if (key.rfind("HUD::", 0) == 0) return "icon_hud.png";
+    if (key.rfind("MENU::", 0) == 0) return "icon_set.png";
+    return std::string();
 }
 
 } // namespace
@@ -611,13 +598,13 @@ void Ui::drawTabs(ImDrawList* dl, const ImVec2& pos, float width, float height, 
         const float fs = 12.0f * s;
         const ImVec2 ts = textSize(tab.name.c_str(), fs);
         const float is = 18.0f * s;
-        const int tabIcon = iconIndexForName(tab.icon);
-        const bool hasIcon = (tabIcon >= 0 && tex_.icons[tabIcon] != 0);
+        unsigned tabIcon = 0;
+        const bool hasIcon = IconTextureFor(tex_, tab.icon.c_str(), &tabIcon);
         const float contentW = (hasIcon ? is + 6.0f * s : 0.0f) + ts.x;
         const float startX = cell.GetCenter().x - contentW * 0.5f;
         const ImU32 textCol = sel ? kColText : (hovered ? kColAccentTxt : kColDim);
         if (hasIcon) {
-            dl->AddImage(toTex(tex_.icons[tabIcon]),
+            dl->AddImage(toTex(tabIcon),
                          ImVec2(startX, cell.GetCenter().y - is * 0.5f),
                          ImVec2(startX + is, cell.GetCenter().y + is * 0.5f),
                          ImVec2(0, 0), ImVec2(1, 1),
@@ -649,13 +636,13 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                 const float hs = 11.0f * s;
                 const ImVec2 ts = textSize(it.label.c_str(), hs);
                 const float midY = cy + headerH * 0.5f;
-                const int hidx = iconIndexForName(it.icon);
-                const bool hasHIcon = (hidx >= 0 && tex_.icons[hidx] != 0);
+                unsigned hTex = 0;
+                const bool hasHIcon = IconTextureFor(tex_, it.icon.c_str(), &hTex);
                 float hx = pos.x + 12.0f * s;
                 const float hIconSize = 15.0f * s;
                 if (hasHIcon) {
                     hx = pos.x + 2.0f * s;
-                    dl->AddImage(toTex(tex_.icons[hidx]),
+                    dl->AddImage(toTex(hTex),
                                  ImVec2(hx, midY - hIconSize * 0.5f),
                                  ImVec2(hx + hIconSize, midY + hIconSize * 0.5f),
                                  ImVec2(0, 0), ImVec2(1, 1), IM_COL32(206, 240, 255, 240));
@@ -699,15 +686,16 @@ void Ui::drawItems(ImDrawList* dl, const ImVec2& pos, float width, const Tab& ta
                         lerpColor(IM_COL32(255, 255, 255, 20), IM_COL32(150, 215, 255, 96), hov),
                         rad, 0, 1.0f);
 
-            const int cIcon = cardIconIndex(it.key);
-            const bool hasCIcon = (cIcon >= 0 && tex_.icons[cIcon] != 0);
+            const std::string cIconName = cardIconName(it.key);
+            unsigned cTex = 0;
+            const bool hasCIcon = IconTextureFor(tex_, cIconName.c_str(), &cTex);
             const float iconW = 18.0f * s;
             const float iconLead = hasCIcon ? iconW + 8.0f * s : 0.0f;
             if (hasCIcon) {
                 float iconY = top + 10.0f * s;
                 if (it.type == ItemType::Toggle) iconY = top + (cardH - iconW) * 0.5f;
                 if (it.type == ItemType::Button) iconY = top + (cardH - iconW) * 0.5f;
-                dl->AddImage(toTex(tex_.icons[cIcon]),
+                dl->AddImage(toTex(cTex),
                              ImVec2(pos.x + padX, iconY),
                              ImVec2(pos.x + padX + iconW, iconY + iconW),
                              ImVec2(0, 0), ImVec2(1, 1),

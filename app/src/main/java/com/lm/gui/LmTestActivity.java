@@ -22,30 +22,6 @@ import java.io.InputStream;
 /** Diagnostic test host for the LM GUI panel. */
 public final class LmTestActivity extends Activity implements LmBridge {
 
-    private static final String[] ASSETS = {
-        "logo.png",
-        "header_bg.png",
-        "card_bg.png",
-        "notice_bg.png",
-        "icon_aim.png",
-        "icon_esp.png",
-        "icon_mem.png",
-        "icon_set.png",
-        "icon_target.png",
-        "icon_crosshair.png",
-        "icon_eye.png",
-        "icon_hud.png",
-        "icon_lock.png",
-        "icon_info.png",
-        "icon_radar.png",
-        "icon_shield.png",
-        "icon_health.png",
-        "icon_speed.png",
-        "icon_box.png",
-        "icon_line.png",
-        "icon_dist.png",
-        "icon_skull.png"
-    };
 
     private final class PanelView extends SurfaceView implements SurfaceHolder.Callback {
         PanelView(Context context) {
@@ -69,7 +45,14 @@ public final class LmTestActivity extends Activity implements LmBridge {
                         getResources().getDisplayMetrics().density);
                 Diag.d("surfaceCreated:nativeStart=" + started);
                 int loaded = 0;
-                for (String name : ASSETS) {
+                String[] names = null;
+                try {
+                    names = getAssets().list("lm");
+                } catch (IOException e) {
+                    Diag.d("asset list fail " + e);
+                }
+                if (names != null) for (String name : names) {
+                    if (!name.endsWith(".png")) continue;
                     try (InputStream in = getAssets().open("lm/" + name)) {
                         Bitmap bmp = BitmapFactory.decodeStream(in);
                         if (bmp != null) {

@@ -23,9 +23,11 @@ lmgui/
 └── CMakeLists.txt
 ```
 
-Canonical assets: `app/src/main/assets/lm/` (logo/backgrounds + 18 icons:
-aim, target, crosshair, eye, esp, box, line, mem, hud, lock, info, radar,
-shield, health, speed, dist, skull).
+Canonical assets: `app/src/main/assets/lm/` (logo/backgrounds + 86 Lucide
+icons, same icon source WindUI uses via Footagesus/Icons; regenerate with
+`tools/gen_icons.py`). Licenses are in `docs/licenses/`.
+
+![Icon pack](docs/icons-preview.png)
 
 ## Build & releases
 

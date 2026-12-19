@@ -51,5 +51,7 @@ signal crashes to `lmgui_crash.txt` in the same folder.
 
 ## Icon generator
 
-`python3 tools/gen_icons.py` regenerates the 18 white 256px icons from
-`tools/` into `app/src/main/assets/lm/`.
+`python3 tools/gen_icons.py` fetches the chosen Lucide SVGs (the same icon
+source WindUI uses via Footagesus/Icons), recolours them white and renders
+128px PNGs into `app/src/main/assets/lm/`. Add or remove a line in the ICONS
+map to change the pack (network + `rsvg-convert` required).
