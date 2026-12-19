@@ -66,6 +66,7 @@ const ThemePalette kThemes[] = {
      IM_COL32(180,180,180,255), IM_COL32(22,22,22,255), IM_COL32(70,70,70,255),
      IM_COL32(40,40,40,255), IM_COL32(12,12,12,255), IM_COL32(200,200,200,255)},
 };
+const char* kThemeNames[] = {"Lime", "Ice", "Emerald", "Violet", "Sunset", "Rose", "Gold", "Mono"};
 constexpr int kThemeCount = static_cast<int>(sizeof(kThemes) / sizeof(kThemes[0]));
 ThemePalette gTheme = kThemes[0];
 
@@ -677,7 +678,7 @@ void Ui::drawHeader(ImDrawList* dl, const ImVec2& pos, float width, float height
             dl->PathStroke(lc, 0, 1.8f * s);
         }
         dl->AddCircleFilled(ImVec2(lkc.x, bMin.y + bh * 0.5f), 1.6f * s,
-                            locked_ ? IM_COL32(12, 18, 28, 255) : IM_COL32(12, 18, 28, 220), 12);
+                            locked_ ? withA(gTheme.dark, 255) : withA(gTheme.dark, 220), 12);
         (void)lk;
     }
     ImGui::SetCursorScreenPos(lockHitRect.Min);
@@ -1124,7 +1125,7 @@ void Ui::drawHiddenWidget(float dt) {
     dl->AddCircleFilled(c, r + (7.0f + 3.0f * pulse) * s,
                         Accent(static_cast<int>(16.0f + 12.0f * pulse)), 56);
     dl->AddCircleFilled(c, r + 2.0f * s, IM_COL32(0, 0, 0, 90), 56);
-    dl->AddCircleFilled(c, r, IM_COL32(12, 16, 23, 246), 56);
+    dl->AddCircleFilled(c, r, withA(gTheme.dark, 246), 56);
     if (tex_.logo) {
         dl->AddImageRounded(toTex(tex_.logo),
                             ImVec2(c.x - r + 3.0f * s, c.y - r + 3.0f * s),
@@ -1138,7 +1139,7 @@ void Ui::drawHiddenWidget(float dt) {
 
     const Rect pill(ImVec2(hiddenPos_.x + d + gap, hiddenPos_.y + (totalH - pillH) * 0.5f),
                     ImVec2(hiddenPos_.x + d + gap + pillW, hiddenPos_.y + (totalH + pillH) * 0.5f));
-    dl->AddRectFilled(pill.Min, pill.Max, IM_COL32(12, 16, 23, 235), pillH * 0.5f);
+    dl->AddRectFilled(pill.Min, pill.Max, withA(gTheme.dark, 235), pillH * 0.5f);
     dl->AddRect(pill.Min, pill.Max, AccentBright(55), pillH * 0.5f, 0, 1.0f);
     const ImVec2 dot(pill.Min.x + 11.0f * s, pill.GetCenter().y);
     dl->AddCircleFilled(dot, 5.2f * s,
@@ -1232,11 +1233,39 @@ void Ui::draw(float dt) {
         bgQuality_ = clampi(sval("MENU::BG_QUALITY", 3), 0, 3);
         animRate_ = animQuality_ == 0 ? 2.6f : (animQuality_ == 1 ? 1.0f : 0.78f);
         const int theme = clampi(sval("MENU::THEME", 0), 0, kThemeCount - 1);
-        ThemePalette palette = kThemes[theme];
-        if (sval("MENU::ACCENT_CUSTOM", 0) != 0) {
-            const int ar = clampi(sval("MENU::ACCENT_R", 163), 0, 255);
-            const int ag = clampi(sval("MENU::ACCENT_G", 255), 0, 255);
-            const int ab = clampi(sval("MENU::ACCENT_B", 27), 0, 255);
+        const ThemePalette& baseTheme = kThemes[theme];
+        const int tr = static_cast<int>(baseTheme.accent & 0xffu);
+        const int tg = static_cast<int>((baseTheme.accent >> 8) & 0xffu);
+        const int tb = static_cast<int>((baseTheme.accent >> 16) & 0xffu);
+        auto setAccentSliders = [&](int r, int g, int b) {
+            state_.values["MENU::ACCENT_R"] = r;
+            state_.values["MENU::ACCENT_G"] = g;
+            state_.values["MENU::ACCENT_B"] = b;
+        };
+        bool custom = sval("MENU::ACCENT_CUSTOM", 0) != 0;
+        if (themeIdx_ < 0) {
+            themeIdx_ = theme;
+            if (!custom) setAccentSliders(tr, tg, tb);
+        } else if (theme != themeIdx_) {
+            // Selecting a theme must always be visible: drop the Custom Accent
+            // override and point the RGB sliders at the new theme accent.
+            if (custom) {
+                state_.values["MENU::ACCENT_CUSTOM"] = 0;
+                sink_.onToggle("MENU::ACCENT_CUSTOM", false);
+                custom = false;
+            }
+            setAccentSliders(tr, tg, tb);
+            themeIdx_ = theme;
+            setToast((std::string("Theme applied: ") + kThemeNames[theme]).c_str());
+        }
+        if (!custom && lastAccentCustom_ == 1) setAccentSliders(tr, tg, tb);
+        lastAccentCustom_ = custom ? 1 : 0;
+
+        ThemePalette palette = baseTheme;
+        if (custom) {
+            const int ar = clampi(sval("MENU::ACCENT_R", tr), 0, 255);
+            const int ag = clampi(sval("MENU::ACCENT_G", tg), 0, 255);
+            const int ab = clampi(sval("MENU::ACCENT_B", tb), 0, 255);
             palette.accent = IM_COL32(ar, ag, ab, 255);
             palette.accentBright = mixWhiteRgb(ar, ag, ab, 0.42f);
             palette.accentDim = scaleRgb(ar, ag, ab, 0.72f);
@@ -1245,7 +1274,6 @@ void Ui::draw(float dt) {
             palette.glow = scaleRgb(ar, ag, ab, 0.36f);
         }
         gTheme = palette;
-        themeIdx_ = theme;
         bgAnim_ = sval("MENU::BG_ANIM", 1) != 0 && bgQuality_ > 0;
         bgSpeed_ = clampf(static_cast<float>(sval("MENU::BG_SPEED", 55)) / 100.0f, 0.0f, 1.0f);
     }

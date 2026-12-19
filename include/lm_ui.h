@@ -88,6 +88,7 @@ private:
     bool bridgeOn_ = false;
     bool moduleOn_ = false;
     int themeIdx_ = -1;           // -1 = not applied yet
+    int lastAccentCustom_ = -1;   // detects Custom Accent on/off transitions
     bool bgAnim_ = true;
     float bgSpeed_ = 0.55f;
     int animQuality_ = 2;         // 0 Low, 1 Medium, 2 High

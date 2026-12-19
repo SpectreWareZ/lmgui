@@ -146,3 +146,15 @@ All notable changes, newest last.
 - Removed the ambient accent glow outside the panel window.
 - Removed the accent-coloured edge-glow border; the panel now uses a plain
   subtle 1px neutral border (white 10%) with the dark shadow kept for depth.
+
+## v2.6.2 — theme switching fix
+
+- Fixed theme changes looking like nothing happened: Custom Accent was staying
+  enabled and overriding every theme's accent. Selecting a theme now turns
+  Custom Accent off automatically, syncs the R/G/B sliders to that theme's
+  accent, applies the full palette and shows a short "Theme applied: <name>"
+  toast.
+- Also syncs the RGB sliders on first launch / when Custom Accent is turned
+  off, so enabling Custom Accent starts from the selected theme's colour.
+- Replaced the last hardcoded dark-blue tones in the lock button and floating
+  logo pill with the active theme's dark colour.
