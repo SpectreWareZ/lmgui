@@ -10,12 +10,14 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.PixelFormat;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
-import android.view.ViewTreeObserver;
+import android.view.View;
 import android.view.WindowManager;
 
 import java.io.IOException;
@@ -29,7 +31,50 @@ public final class LmOverlayService extends Service implements LmBridge {
 
     private WindowManager windowManager;
     private OverlayView overlayView;
+    private View touchGate;
+    private WindowManager.LayoutParams touchLp;
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private final int[] touchRect = new int[4];
+    private final Runnable touchSync = new Runnable() {
+        @Override public void run() {
+            if (touchGate == null || touchLp == null) return;
+            int x = -2, y = -2, w = 1, h = 1;
+            if (LmNative.nativeGetTouchRect(touchRect)
+                    && touchRect[2] > touchRect[0] && touchRect[3] > touchRect[1]) {
+                x = touchRect[0]; y = touchRect[1];
+                w = touchRect[2] - touchRect[0]; h = touchRect[3] - touchRect[1];
+            }
+            if (touchLp.x != x || touchLp.y != y || touchLp.width != w || touchLp.height != h) {
+                touchLp.x = x; touchLp.y = y; touchLp.width = w; touchLp.height = h;
+                try { windowManager.updateViewLayout(touchGate, touchLp); } catch (Throwable ignored) {}
+            }
+            handler.postDelayed(this, 50);
+        }
+    };
+
+    private final class TouchGate extends View {
+        TouchGate(Context c) {
+            super(c);
+            setFocusable(false);
+            setBackgroundColor(0x00000000);
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    LmNative.nativeTouch(event.getRawX(), event.getRawY(), 0);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    LmNative.nativeTouch(event.getRawX(), event.getRawY(), 2);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    LmNative.nativeTouch(event.getRawX(), event.getRawY(), 1);
+                    return true;
+                default:
+                    return true;
+            }
+        }
+    }
 
     private final class OverlayView extends SurfaceView implements SurfaceHolder.Callback {
         OverlayView(Context context) {
@@ -132,33 +177,38 @@ public final class LmOverlayService extends Service implements LmBridge {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         windowManager.addView(overlayView, lp);
 
-        // Full-screen overlay only intercepts touches inside the menu panel (or
-        // the floating logo when hidden); everything else falls through to the game.
-        overlayView.getViewTreeObserver().addOnComputeInternalInsetsListener(
-                new ViewTreeObserver.OnComputeInternalInsetsListener() {
-                    @Override
-                    public void onComputeInternalInsets(ViewTreeObserver.InternalInsetsInfo info) {
-                        info.setTouchableInsets(
-                                ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION);
-                        if (LmNative.nativeGetTouchRect(touchRect)
-                                && touchRect[2] > touchRect[0] && touchRect[3] > touchRect[1]) {
-                            info.touchableRegion.set(touchRect[0], touchRect[1],
-                                    touchRect[2], touchRect[3]);
-                        } else {
-                            info.touchableRegion.setEmpty();
-                        }
-                    }
-                });
+        // The render window above is not touchable. A transparent gate window
+        // sized to the menu's touch rect forwards touches to the native UI and
+        // lets everything else fall through to the game. This avoids the hidden
+        // InternalInsetsInfo.touchableRegion field that is missing on Android 16.
+        touchGate = new TouchGate(this);
+        touchLp = new WindowManager.LayoutParams(
+                1, 1,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        touchLp.gravity = Gravity.TOP | Gravity.START;
+        touchLp.x = -2; touchLp.y = -2;
+        windowManager.addView(touchGate, touchLp);
+        handler.post(touchSync);
     }
 
     @Override
     public void onDestroy() {
+        handler.removeCallbacks(touchSync);
         LmNative.nativeStop();
+        if (touchGate != null) {
+            try { windowManager.removeView(touchGate); } catch (Throwable ignored) {}
+            touchGate = null;
+        }
         if (overlayView != null) {
             windowManager.removeView(overlayView);
             overlayView = null;
