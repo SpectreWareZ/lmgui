@@ -1,6 +1,7 @@
 package com.lm.gui;
 
 import android.app.Notification;
+import android.app.PendingIntent;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
@@ -59,16 +60,22 @@ public final class LmOverlayService extends Service implements LmBridge {
             setBackgroundColor(0x00000000);
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
+            // Native UI coordinates are relative to the overlay render window,
+            // not absolute screen coordinates (there can be a cutout offset).
+            int[] loc = new int[2];
+            if (overlayView != null) overlayView.getLocationOnScreen(loc);
+            float nx = event.getRawX() - loc[0];
+            float ny = event.getRawY() - loc[1];
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    LmNative.nativeTouch(event.getRawX(), event.getRawY(), 0);
+                    LmNative.nativeTouch(nx, ny, 0);
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    LmNative.nativeTouch(event.getRawX(), event.getRawY(), 2);
+                    LmNative.nativeTouch(nx, ny, 2);
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    LmNative.nativeTouch(event.getRawX(), event.getRawY(), 1);
+                    LmNative.nativeTouch(nx, ny, 1);
                     return true;
                 default:
                     return true;
@@ -151,10 +158,17 @@ public final class LmOverlayService extends Service implements LmBridge {
                     CHANNEL_ID, "LM GUI overlay", NotificationManager.IMPORTANCE_LOW);
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
+            Intent stop = new Intent(this, LmOverlayService.class);
+            stop.setAction("com.lm.gui.STOP");
+            PendingIntent stopPi = PendingIntent.getService(this, 1, stop,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification n = new Notification.Builder(this, CHANNEL_ID)
                     .setContentTitle("LM GUI")
                     .setContentText("Panel is running")
                     .setSmallIcon(android.R.drawable.ic_menu_view)
+                    .addAction(new Notification.Action.Builder(
+                            android.R.drawable.ic_menu_close_clear_cancel,
+                            "Stop overlay", stopPi).build())
                     .build();
             startForeground(NOTIFY_ID, n);
         }
@@ -162,6 +176,10 @@ public final class LmOverlayService extends Service implements LmBridge {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && "com.lm.gui.STOP".equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (overlayView == null) {
             showOverlay();
         }
