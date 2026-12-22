@@ -60,12 +60,11 @@ public final class LmOverlayService extends Service implements LmBridge {
             setBackgroundColor(0x00000000);
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
-            // Native UI coordinates are relative to the overlay render window,
-            // not absolute screen coordinates (there can be a cutout offset).
-            int[] loc = new int[2];
-            if (overlayView != null) overlayView.getLocationOnScreen(loc);
-            float nx = event.getRawX() - loc[0];
-            float ny = event.getRawY() - loc[1];
+            // The gate View shares the native surface's (possibly rotated)
+            // coordinate space. Use view-local coordinates plus the window's
+            // native position: rotation-safe and independent of cutout/insets.
+            float nx = (touchLp != null ? touchLp.x : 0) + event.getX();
+            float ny = (touchLp != null ? touchLp.y : 0) + event.getY();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     LmNative.nativeTouch(nx, ny, 0);
