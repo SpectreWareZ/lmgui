@@ -193,3 +193,14 @@ All notable changes, newest last.
   advanced settings again. Nothing was deleted.
 - Simple Mode toggle is also saved in presets; all existing keys and defaults
   remain intact. Added `MenuItem::advanced` and `adv()` helper.
+
+## v2.7.6 — overlay touch origin fix
+
+- Fixed the hide button and misplaced taps over games. The overlay
+  SurfaceView sits inset by the status bar / display cutout (70 px in
+  landscape and portrait), so native UI coordinates are relative to the
+  overlay surface, not the display. The touch gate is now positioned at
+  overlay-location + native touch rect, and touches are mapped from raw
+  screen coordinates by subtracting the overlay location.
+- Hide button and every control now hit exactly where they are drawn in
+  both portrait and landscape; the floating logo can be tapped again.

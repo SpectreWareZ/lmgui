@@ -36,14 +36,21 @@ public final class LmOverlayService extends Service implements LmBridge {
     private WindowManager.LayoutParams touchLp;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final int[] touchRect = new int[4];
+    private final int[] overlayLoc = new int[2];
     private final Runnable touchSync = new Runnable() {
         @Override public void run() {
             if (touchGate == null || touchLp == null) return;
+            if (overlayView != null) overlayView.getLocationOnScreen(overlayLoc);
             int x = -2, y = -2, w = 1, h = 1;
             if (LmNative.nativeGetTouchRect(touchRect)
                     && touchRect[2] > touchRect[0] && touchRect[3] > touchRect[1]) {
-                x = touchRect[0]; y = touchRect[1];
-                w = touchRect[2] - touchRect[0]; h = touchRect[3] - touchRect[1];
+                // Native UI coordinates start at the overlay surface, which sits
+                // inside the display cutout/status-bar insets. WindowManager
+                // positions are screen coordinates, so add the surface origin.
+                x = overlayLoc[0] + touchRect[0];
+                y = overlayLoc[1] + touchRect[1];
+                w = touchRect[2] - touchRect[0];
+                h = touchRect[3] - touchRect[1];
             }
             if (touchLp.x != x || touchLp.y != y || touchLp.width != w || touchLp.height != h) {
                 touchLp.x = x; touchLp.y = y; touchLp.width = w; touchLp.height = h;
@@ -60,11 +67,11 @@ public final class LmOverlayService extends Service implements LmBridge {
             setBackgroundColor(0x00000000);
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
-            // The gate View shares the native surface's (possibly rotated)
-            // coordinate space. Use view-local coordinates plus the window's
-            // native position: rotation-safe and independent of cutout/insets.
-            float nx = (touchLp != null ? touchLp.x : 0) + event.getX();
-            float ny = (touchLp != null ? touchLp.y : 0) + event.getY();
+            // Convert screen touch coordinates into native surface coordinates
+            // by subtracting the overlay surface origin (cutout/status inset).
+            if (overlayView != null) overlayView.getLocationOnScreen(overlayLoc);
+            float nx = event.getRawX() - overlayLoc[0];
+            float ny = event.getRawY() - overlayLoc[1];
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     LmNative.nativeTouch(nx, ny, 0);
